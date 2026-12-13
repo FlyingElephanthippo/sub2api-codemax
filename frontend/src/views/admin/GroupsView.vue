@@ -1128,7 +1128,7 @@
                   {{ family.label }}
                 </div>
                 <label
-                  v-for="resolution in grokVideoPriceResolutions"
+                  v-for="resolution in family.resolutions"
                   :key="resolution.key"
                   class="block"
                 >
@@ -1144,6 +1144,9 @@
                     :data-testid="`create-grok-video-price-${family.key}-${resolution.key}`"
                   />
                 </label>
+                <p v-if="family.key === 'muse-video'" class="text-xs text-gray-500 dark:text-gray-400 sm:col-span-2">
+                  {{ t(videoPricingI18nKey("museHint")) }}
+                </p>
               </div>
             </div>
           </div>
@@ -1154,7 +1157,7 @@
             <div class="mb-1 font-medium">
               {{ t(videoPricingI18nKey("finalPricePreview")) }}
             </div>
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid grid-cols-2 gap-2 md:grid-cols-4">
               <div
                 v-for="item in createVideoFinalPricePreview"
                 :key="item.label"
@@ -2724,7 +2727,7 @@
                   {{ family.label }}
                 </div>
                 <label
-                  v-for="resolution in grokVideoPriceResolutions"
+                  v-for="resolution in family.resolutions"
                   :key="resolution.key"
                   class="block"
                 >
@@ -2740,6 +2743,9 @@
                     :data-testid="`edit-grok-video-price-${family.key}-${resolution.key}`"
                   />
                 </label>
+                <p v-if="family.key === 'muse-video'" class="text-xs text-gray-500 dark:text-gray-400 sm:col-span-2">
+                  {{ t(videoPricingI18nKey("museHint")) }}
+                </p>
               </div>
             </div>
           </div>
@@ -2750,7 +2756,7 @@
             <div class="mb-1 font-medium">
               {{ t(videoPricingI18nKey("finalPricePreview")) }}
             </div>
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid grid-cols-2 gap-2 md:grid-cols-4">
               <div
                 v-for="item in editVideoFinalPricePreview"
                 :key="item.label"
@@ -4304,9 +4310,9 @@ import {
 } from "./groupsImagePricing";
 import {
   createVideoModelPricesForm,
-  grokVideoPriceResolutions,
   serializeVideoModelPrices,
   videoModelPriceFamilyRows,
+  type VideoModelPricesForm,
 } from "./groupsVideoModelPricing";
 
 const supportsLivePlatform = (platform: string): boolean =>
@@ -5344,6 +5350,7 @@ type VideoPricingFormState = {
   rate_multiplier: number;
   video_rate_independent: boolean;
   video_rate_multiplier: number;
+  video_model_prices: VideoModelPricesForm;
   video_price_480p: number | string | null;
   video_price_720p: number | string | null;
   video_price_1080p: number | string | null;
@@ -5421,17 +5428,23 @@ const buildVideoFinalPricePreview = (form: VideoPricingFormState) => {
   const multiplier = form.video_rate_independent
     ? normalizePreviewNumber(form.video_rate_multiplier, 1)
     : normalizePreviewNumber(form.rate_multiplier, 1);
-  return videoPricingTiers.map((tier) => {
+  const prices = videoPricingTiers.map((tier) => {
     const basePrice =
       parsePreviewPrice(form[tier.key]) ??
       getDefaultVideoPreviewPrice(form.platform, tier.key);
     return {
-      label: tier.label,
+      label: `Grok ${tier.label}`,
       value: basePrice !== null
         ? formatVideoPricePreview(basePrice * multiplier)
         : t("admin.groups.videoPricing.notConfigured"),
     };
   });
+  const musePrice = parsePreviewPrice(form.video_model_prices["muse-video"]?.["480p"]);
+  prices.push({
+    label: "Muse 480p",
+    value: formatVideoPricePreview(musePrice === null ? null : musePrice * multiplier),
+  });
+  return prices;
 };
 
 const createImageFinalPricePreview = computed(() =>

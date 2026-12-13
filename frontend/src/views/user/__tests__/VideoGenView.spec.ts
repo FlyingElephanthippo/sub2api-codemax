@@ -143,6 +143,7 @@ describe('VideoGenView', () => {
     expect(wrapper.get('#video-key').findAll('option').map(item => item.attributes('value'))).toEqual(['', '1', '2'])
     expect(mocks.listModels).toHaveBeenCalledWith('sk-user-1', expect.any(AbortSignal))
     expect(wrapper.get('#video-model').findAll('option').map(item => item.attributes('value'))).toEqual(['', 'muse-video'])
+    expect(wrapper.text()).toContain('videoGen.musePricingNotice')
   })
   it('disables generation if no model is advertised instead of using a static fallback', async () => {
     mocks.listModels.mockResolvedValue([])
@@ -162,6 +163,8 @@ describe('VideoGenView', () => {
     old.resolve(['muse-video'])
     await flushPromises()
     expect(wrapper.get('#video-model').findAll('option').map(item => item.attributes('value'))).toEqual(['', 'grok-imagine-video'])
+    expect(wrapper.text()).toContain('videoGen.pricingNotice')
+    expect(wrapper.text()).not.toContain('videoGen.musePricingNotice')
   })
   it('submits once, polls and previews protected video bytes without exposing a key in the URL', async () => {
     const wrapper = mountView()

@@ -53,6 +53,13 @@ describe('video task protocol', () => {
     expect((await getVideoTask('key', 'one')).id).toBe('one')
     await expect(getVideoTask('key', 'one')).rejects.toThrow('mismatch')
   })
+  it('reports missing Muse pricing with a localized error and sends the request once', async () => {
+    const fetcher = vi.fn().mockResolvedValue(json({ error: { type: 'muse_video_pricing_unavailable', message: 'Missing price' } }, 503))
+    vi.stubGlobal('fetch', fetcher)
+    await expect(createVideo('key', { model: 'muse-video', prompt: 'Bird', duration: 6, aspect_ratio: '16:9' }))
+      .rejects.toThrow('videoGen.musePricingUnavailable')
+    expect(fetcher).toHaveBeenCalledOnce()
+  })
   it('surfaces API errors and never automatically retries a generation', async () => {
     const fetcher = vi.fn().mockResolvedValue(json({ error: { message: 'Muse account is not configured' } }, 503))
     vi.stubGlobal('fetch', fetcher)

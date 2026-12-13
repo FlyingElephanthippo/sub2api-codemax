@@ -228,24 +228,51 @@ const submit = async (wrapper: ReturnType<typeof mountView>) => {
   return updateGroup.mock.calls[0][1];
 };
 
-describe("GroupsView OpenAI forced service tier", () => {
-  beforeEach(() => {
-    localStorage.clear();
-    listGroups.mockReset();
-    getModelAllowlistCandidates.mockReset();
-    getUsageSummary.mockReset();
-    getCapacitySummary.mockReset();
-    getLiveCapability.mockReset();
-    createGroup.mockReset();
-    updateGroup.mockReset();
+beforeEach(() => {
+  localStorage.clear();
+  listGroups.mockReset();
+  getModelAllowlistCandidates.mockReset();
+  getUsageSummary.mockReset();
+  getCapacitySummary.mockReset();
+  getLiveCapability.mockReset();
+  createGroup.mockReset();
+  updateGroup.mockReset();
 
-    getModelAllowlistCandidates.mockResolvedValue([]);
-    getUsageSummary.mockResolvedValue([]);
-    getCapacitySummary.mockResolvedValue([]);
-    getLiveCapability.mockResolvedValue({ supported: false });
-    updateGroup.mockResolvedValue({});
+  getModelAllowlistCandidates.mockResolvedValue([]);
+  getUsageSummary.mockResolvedValue([]);
+  getCapacitySummary.mockResolvedValue([]);
+  getLiveCapability.mockResolvedValue({ supported: false });
+  updateGroup.mockResolvedValue({});
+});
+
+describe("GroupsView video pricing", () => {
+  it.each(["grok", "composite"] as const)("preserves Grok prices when adding a Muse rate to a %s group", async (platform) => {
+    const prices = { "grok-imagine-video": { "480p": 0.05, "720p": 0.07 } };
+    const wrapper = await openEditDialog({
+      ...sourceGroup,
+      platform,
+      allow_image_generation: true,
+      video_rate_independent: true,
+      video_rate_multiplier: 2,
+      video_model_prices: prices,
+    });
+
+    expect(wrapper.findAll('[data-testid^="edit-grok-video-price-muse-video-"]')).toHaveLength(1);
+    const musePrice = wrapper.get<HTMLInputElement>('[data-testid="edit-grok-video-price-muse-video-480p"]');
+    expect(musePrice.element.value).toBe("");
+    expect(wrapper.text()).toContain("Muse 480p: admin.groups.videoPricing.notConfigured");
+    await musePrice.setValue("0.02");
+    expect(wrapper.text()).toContain("Muse 480p: $0.04");
+    expect((await submit(wrapper)).video_model_prices).toEqual({
+      ...prices,
+      "muse-video": { "480p": 0.02 },
+    });
+
+    wrapper.unmount();
   });
+});
 
+describe("GroupsView OpenAI forced service tier", () => {
   it("shows both switches off for a group that follows the client", async () => {
     const wrapper = await openEditDialog(sourceGroup);
 

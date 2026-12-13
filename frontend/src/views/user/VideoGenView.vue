@@ -56,7 +56,9 @@
               <button type="button" class="text-sm text-red-600" :disabled="busy" @click="clearReference">{{ t('videoGen.removeReference') }}</button>
             </div>
           </div>
-          <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('videoGen.pricingNotice') }}</p>
+          <p v-if="model" class="text-xs text-gray-500 dark:text-gray-400">
+            {{ model === 'muse-video' ? t('videoGen.musePricingNotice') : t('videoGen.pricingNotice') }}
+          </p>
           <button type="submit" class="btn btn-primary w-full" :disabled="!canSubmit">{{ loadingContent ? t('videoGen.loadingVideo') : busy ? t('videoGen.generating') : t('videoGen.generate') }}</button>
         </form>
         <section class="card space-y-4 p-5" :aria-label="t('videoGen.result')">
