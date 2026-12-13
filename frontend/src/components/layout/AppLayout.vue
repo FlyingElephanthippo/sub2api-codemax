@@ -25,7 +25,9 @@
 <script setup lang="ts">
 import '@/styles/onboarding.css'
 import { computed, onActivated, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAppStore } from '@/stores'
+import { useAdminComplianceStore } from '@/stores/adminCompliance'
 import { useAuthStore } from '@/stores/auth'
 import { useOnboardingTour } from '@/composables/useOnboardingTour'
 import { useOnboardingStore } from '@/stores/onboarding'
@@ -34,12 +36,16 @@ import AppHeader from './AppHeader.vue'
 
 const appStore = useAppStore()
 const authStore = useAuthStore()
+const compliance = useAdminComplianceStore()
+const route = useRoute()
 const sidebarCollapsed = computed(() => appStore.sidebarCollapsed)
 const isAdmin = computed(() => authStore.user?.role === 'admin')
 
 const { replayTour } = useOnboardingTour({
   storageKey: isAdmin.value ? 'admin_guide' : 'user_guide',
-  autoStart: true
+  get autoStart() {
+    return route.name !== 'AdminUpstreamMonitor' && compliance.status?.required === false && !compliance.shouldShow
+  }
 })
 
 const onboardingStore = useOnboardingStore()

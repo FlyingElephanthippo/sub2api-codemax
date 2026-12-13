@@ -7,6 +7,8 @@ import messages from '@/i18n/locales/en/admin/upstreamMonitor'
 import UpstreamMonitorView from '../UpstreamMonitorView.vue'
 
 const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
+const auth = vi.hoisted(() => ({ isAdmin: true }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
 vi.mock('@/api/client', () => ({ apiClient: http }))
 vi.mock('@/components/layout/AppLayout.vue', () => ({ default: { template: '<main><slot /></main>' } }))
 vi.mock('vue-i18n', async () => ({
@@ -49,10 +51,21 @@ async function click(text: string) {
   await flushPromises()
 }
 
-beforeEach(() => { vi.resetAllMocks(); localStorage.clear(); setActivePinia(createPinia()) })
+beforeEach(() => {
+  vi.resetAllMocks()
+  auth.isAdmin = true
+  localStorage.clear()
+  setActivePinia(createPinia())
+})
 afterEach(() => screen.unmount())
 
 describe('upstream monitor', () => {
+  it('does not request a report when the route remounts as anonymous during logout', async () => {
+    auth.isAdmin = false
+    await render()
+    expect(http.get).not.toHaveBeenCalled()
+  })
+
   it('waits for administrator acknowledgement and then loads the current report once', async () => {
     const compliance = useAdminComplianceStore()
     compliance.requireAcknowledgement()
