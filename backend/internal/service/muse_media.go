@@ -395,7 +395,7 @@ func (s *OpenAIGatewayService) forwardMuseVideo(ctx context.Context, c *gin.Cont
 				req.Header.Set("Range", rangeHeader)
 			}
 		}
-		account.ApplyHeaderOverrides(req.Header)
+		account.ApplyHeaderOverrides(ctx, req.Header)
 		return s.httpUpstream.Do(req, proxyURL, account.ID, account.Concurrency)
 	}
 	readJSON := func(resp *http.Response) ([]byte, error) {

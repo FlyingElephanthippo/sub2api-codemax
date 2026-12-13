@@ -301,15 +301,26 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
-    path: '/ip-grants',
-    name: 'DomesticIPGrants',
-    component: () => import('@/views/user/DomesticIPView.vue'),
+    path: '/settings/mcp',
+    name: 'MCP',
+    component: () => import('@/views/user/MCPView.vue'),
     meta: {
       requiresAuth: true,
       requiresAdmin: false,
-      title: 'IP self-service access',
-      titleKey: 'domesticIp.title',
-      descriptionKey: 'domesticIp.description'
+      title: 'MCP Connection',
+      titleKey: 'mcp.title',
+      descriptionKey: 'mcp.description'
+    }
+  },
+  {
+    path: '/oauth/mcp/authorize',
+    name: 'MCPOAuthAuthorize',
+    component: () => import('@/views/auth/MCPOAuthAuthorizeView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Authorize MCP Application',
+      titleKey: 'mcp.consentTitle'
     }
   },
   {
@@ -448,6 +459,18 @@ const routes: RouteRecordRaw[] = [
       title: 'Admin Dashboard',
       titleKey: 'admin.dashboard.title',
       descriptionKey: 'admin.dashboard.description'
+    }
+  },
+  {
+    path: '/manage',
+    name: 'AdminUpstreamMonitor',
+    component: () => import('@/views/admin/UpstreamMonitorView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Upstream Monitor',
+      titleKey: 'admin.upstreamMonitor.title',
+      descriptionKey: 'admin.upstreamMonitor.description'
     }
   },
   {

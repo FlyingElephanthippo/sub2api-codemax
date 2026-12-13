@@ -23,7 +23,7 @@ func MarkDomesticIPDenied(headers http.Header, err error) {
 }
 
 var (
-	ErrDomesticIPDenied      = infraerrors.Forbidden("DOMESTIC_IP_NOT_ALLOWED", "当前 IP 尚未放行，请到控制台完成自助放行后重试。")
+	ErrDomesticIPDenied      = infraerrors.Forbidden("DOMESTIC_IP_NOT_ALLOWED", "当前 IP 尚未放行，请联系管理员放行后重试。")
 	ErrDomesticIPUnavailable = infraerrors.New(http.StatusServiceUnavailable, "DOMESTIC_IP_UNAVAILABLE", "IP 放行状态暂时无法验证，请稍后重试。")
 	ErrDomesticIPInvalid     = infraerrors.BadRequest("PUBLIC_IP_UNAVAILABLE", "当前网络取不到公网 IP，请切换网络后重试")
 )

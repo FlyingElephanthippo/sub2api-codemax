@@ -241,7 +241,7 @@ describe('media generation route access', () => {
     expect(next).toHaveBeenCalledWith()
   })
 
-  it.each(['/image-gen', '/video-gen'])('requires login before opening %s', async (path) => {
+  it.each(['/image-gen', '/video-gen', '/manage'])('requires login before opening %s', async (path) => {
     authStore.isAuthenticated = false
     const { navigation, next } = runDeclaredRouteGuard(path)
     await navigation
@@ -250,7 +250,7 @@ describe('media generation route access', () => {
     expect(next).toHaveBeenCalledWith({ path: '/login', query: { redirect: path } })
   })
 
-  it.each(['/admin/users', '/admin/accounts', '/admin/settings'])(
+  it.each(['/admin/users', '/admin/accounts', '/admin/settings', '/manage'])(
     'keeps %s restricted to administrators',
     async (path) => {
       const { navigation, next } = runDeclaredRouteGuard(path)
@@ -270,7 +270,7 @@ describe('media generation route access', () => {
     expect(next).toHaveBeenCalledWith('/login')
   })
 
-  it.each(['/image-gen', '/video-gen'])('allows administrators to open %s in backend mode', async (path) => {
+  it.each(['/image-gen', '/video-gen', '/manage'])('allows administrators to open %s in backend mode', async (path) => {
     appStore.backendModeEnabled = true
     authStore.isAdmin = true
     const { navigation, next } = runDeclaredRouteGuard(path)
