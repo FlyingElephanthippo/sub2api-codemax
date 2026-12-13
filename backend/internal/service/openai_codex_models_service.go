@@ -436,23 +436,23 @@ type codexModelMetadataOverride struct {
 
 func newConfiguredCodexModelDescriptor(modelID string) configuredCodexModelDescriptor {
 	modelID = strings.TrimSpace(modelID)
-	defaultReasoningLevel := "none"
-	supportedReasoningLevels := []configuredCodexReasoningLevel{
-		{Effort: "none", Description: configuredCodexReasoningLevelDescription("none")},
-	}
+	noReasoningLevel := "none"
 	modelFamilyID := codexProviderQualifiedModelID(modelID)
 	_, detectedPlatform := DetectModelPlatform(modelFamilyID)
 	unknownGPTModel := isOpenAICodexReasoningGPTModel(modelID) && !isKnownOpenAICodexReasoningGPTModel(modelID)
-	if modelID != "" && (!detectedPlatform || unknownGPTModel) {
-		defaultReasoningLevel = "medium"
-		supportedReasoningLevels = configuredCodexUnknownGPTReasoningLevels()
+	unknownCatalogModel := modelID != "" && (!detectedPlatform || unknownGPTModel) &&
+		!(isOpenAICodexGPTModel(modelID) && !unknownGPTModel)
+	if unknownCatalogModel {
+		noReasoningLevel = "medium"
 	}
 	descriptor := configuredCodexModelDescriptor{
-		Slug:                              modelID,
-		DisplayName:                       modelID,
-		Description:                       configuredCodexCustomDescription,
-		DefaultReasoningLevel:             &defaultReasoningLevel,
-		SupportedReasoningLevels:          supportedReasoningLevels,
+		Slug:                  modelID,
+		DisplayName:           modelID,
+		Description:           configuredCodexCustomDescription,
+		DefaultReasoningLevel: &noReasoningLevel,
+		SupportedReasoningLevels: []configuredCodexReasoningLevel{
+			{Effort: "none", Description: configuredCodexReasoningLevelDescription("none")},
+		},
 		ShellType:                         "unified_exec",
 		Visibility:                        "list",
 		SupportedInAPI:                    true,
@@ -469,6 +469,9 @@ func newConfiguredCodexModelDescriptor(modelID string) configuredCodexModelDescr
 		EffectiveContextWindowPercent:     95,
 		ExperimentalSupportedTools:        []string{},
 		InputModalities:                   []string{"text"},
+	}
+	if unknownCatalogModel {
+		descriptor.SupportedReasoningLevels = configuredCodexUnknownGPTReasoningLevels()
 	}
 
 	// K3.1 Pro requires thinking; the generic "none" default is rejected upstream.
@@ -609,8 +612,8 @@ func newConfiguredCodexModelDescriptor(modelID string) configuredCodexModelDescr
 		descriptor.officialMetadata = openai.CodexGPT61TerraMetadata
 		descriptor.Priority = 4
 	}
-	// Keep these models' Codex catalog defaults selectable when upstream model
-	// metadata does not declare reasoning capabilities.
+	// Preserve selectable reasoning levels for catalog entries whose bundled
+	// metadata does not declare the capabilities Codex needs to render them.
 	switch canonicalizeOpenAIModelAliasSpelling(modelID) {
 	case "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6.3-astra", "gpt-reserve":
 		defaultReasoningLevel := "medium"
@@ -706,7 +709,12 @@ func configuredCodexGPTReasoningLevels(modelID string) []configuredCodexReasonin
 	if !isKnownOpenAICodexReasoningGPTModel(modelID) {
 		return configuredCodexUnknownGPTReasoningLevels()
 	}
-	levels := configuredCodexDefaultGPTReasoningLevels()
+	levels := []configuredCodexReasoningLevel{
+		{Effort: "low", Description: "Fast responses with lighter reasoning"},
+		{Effort: "medium", Description: "Balanced reasoning for most coding tasks"},
+		{Effort: "high", Description: "Greater reasoning depth for coding and agent tasks"},
+		{Effort: "xhigh", Description: "Extra-high reasoning depth for difficult tasks"},
+	}
 	normalized := getNormalizedCodexModel(modelID)
 	if isOpenAIGPT56Model(modelID) || isOpenAIGPT6Model(modelID) {
 		levels = append(levels, configuredCodexReasoningLevel{
@@ -723,17 +731,7 @@ func configuredCodexGPTReasoningLevels(modelID string) []configuredCodexReasonin
 	return levels
 }
 
-func configuredCodexDefaultGPTReasoningLevels() []configuredCodexReasoningLevel {
-	return []configuredCodexReasoningLevel{
-		{Effort: "low", Description: "Fast responses with lighter reasoning"},
-		{Effort: "medium", Description: "Balanced reasoning for most coding tasks"},
-		{Effort: "high", Description: "Greater reasoning depth for coding and agent tasks"},
-		{Effort: "xhigh", Description: "Extra-high reasoning depth for difficult tasks"},
-	}
-}
-
 func configuredCodexUnknownGPTReasoningLevels() []configuredCodexReasoningLevel {
-	// Reuse the six-level descriptions already advertised for gpt-6.1-sol.
 	return configuredCodexGPTReasoningLevels("gpt-6.1-sol")
 }
 
@@ -803,8 +801,9 @@ func isOpenAICodexReasoningGPTModel(modelID string) bool {
 	if !isOpenAICodexGPTModel(normalized) {
 		return false
 	}
-	// Preserve the existing non-reasoning catalog entries for older GPT and
-	// open-weight GPT-OSS families. Other unknown GPT IDs use the fallback.
+	// Older GPT and open-weight GPT-OSS catalogs remain non-reasoning. Other
+	// GPT model IDs use the selectable reasoning fallback unless their metadata
+	// is recognized by isKnownOpenAICodexReasoningGPTModel.
 	return !strings.HasPrefix(normalized, "gpt-3") &&
 		!strings.HasPrefix(normalized, "gpt-4") &&
 		!strings.HasPrefix(normalized, "gpt-oss")
