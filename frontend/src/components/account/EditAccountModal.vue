@@ -57,13 +57,13 @@
                   : account.platform === 'antigravity'
                     ? 'https://cloudcode-pa.googleapis.com'
                     : account.platform === 'grok'
-                      ? 'https://api.x.ai/v1'
+                      ? editMediaProvider === 'grok' ? 'https://api.x.ai/v1' : 'https://media.example/v1'
                       : 'https://api.anthropic.com'
             "
           />
           <p v-if="baseUrlHint" class="input-hint">{{ baseUrlHint }}</p>
           <GrokBaseUrlPresets
-            v-if="account.platform === 'grok'"
+            v-if="account.platform === 'grok' && editMediaProvider === 'grok'"
             class="mt-2"
             @select="editBaseUrl = $event"
           />
@@ -3800,7 +3800,8 @@ interface TempUnschedRuleForm {
 const submitting = ref(false)
 const editBaseUrl = ref('https://api.anthropic.com')
 const editApiKey = ref('')
-const editMediaProvider = ref<'grok' | 'muse'>('grok')
+const editMediaProvider = ref<'grok' | 'muse' | 'muse-relay'>('grok')
+const isMuseMediaProvider = computed(() => props.account?.platform === 'grok' && editMediaProvider.value !== 'grok')
 
 // ── 国产供应商（Kimi / Zhipu / DeepSeek）account_mode / api_protocol 编辑 ──
 // account_mode 决定额度/余额监控路径，api_protocol 决定转发端点与格式；
@@ -5066,7 +5067,10 @@ const syncFormFromAccount = (newAccount: Account | null) => {
   }
 
   // Initialize API Key fields for apikey type
-  editMediaProvider.value = newAccount.platform === 'grok' && newAccount.credentials?.media_provider === 'muse' ? 'muse' : 'grok'
+  const savedMediaProvider = newAccount.credentials?.media_provider
+  editMediaProvider.value = newAccount.platform === 'grok' && (savedMediaProvider === 'muse' || savedMediaProvider === 'muse-relay')
+    ? savedMediaProvider
+    : 'grok'
   if (newAccount.type === 'apikey' && newAccount.credentials) {
     const credentials = newAccount.credentials as Record<string, unknown>
     // 国产供应商：读取 account_mode 与 api_protocol 作为可编辑初始值
@@ -5941,7 +5945,7 @@ const handleSubmit = async () => {
     // For apikey type, handle credentials update
     if (props.account.type === 'apikey') {
       const currentCredentials = (props.account.credentials as Record<string, unknown>) || {}
-      if (props.account.platform === 'grok' && editMediaProvider.value === 'muse' && !editBaseUrl.value.trim()) {
+      if (isMuseMediaProvider.value && !editBaseUrl.value.trim()) {
         appStore.showError(t('admin.accounts.upstream.pleaseEnterBaseUrl'))
         return
       }
@@ -5954,7 +5958,7 @@ const handleSubmit = async () => {
         base_url: newBaseUrl
       }
       if (props.account.platform === 'grok') {
-        if (editMediaProvider.value === 'muse') newCredentials.media_provider = 'muse'
+        if (isMuseMediaProvider.value) newCredentials.media_provider = editMediaProvider.value
         else delete newCredentials.media_provider
       }
 

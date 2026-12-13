@@ -1661,7 +1661,7 @@
           />
           <p v-if="baseUrlHint" class="input-hint">{{ baseUrlHint }}</p>
           <GrokBaseUrlPresets
-            v-if="form.platform === 'grok' && mediaProvider !== 'muse'"
+            v-if="form.platform === 'grok' && mediaProvider === 'grok'"
             class="mt-2"
             @select="apiKeyBaseUrl = $event"
           />
@@ -4535,7 +4535,7 @@ const apiKeyBaseUrlPlaceholder = computed(() => {
     case 'gemini':
       return 'https://generativelanguage.googleapis.com'
     case 'grok':
-      return 'https://api.x.ai/v1'
+      return mediaProvider.value === 'grok' ? 'https://api.x.ai/v1' : 'https://media.example/v1'
     case 'typesafe':
       return 'https://api.typesafe.ai'
     default:
@@ -4650,14 +4650,17 @@ const accountCategory = ref<'oauth-based' | 'apikey' | 'bedrock' | 'service_acco
 const addMethod = ref<AddMethod>('oauth') // For oauth-based: 'oauth' or 'setup-token'
 const apiKeyBaseUrl = ref('https://api.anthropic.com')
 const apiKeyValue = ref('')
-const mediaProvider = ref<'grok' | 'muse'>('grok')
-watch(mediaProvider, (provider) => {
+const mediaProvider = ref<'grok' | 'muse' | 'muse-relay'>('grok')
+const isMuseMediaProvider = computed(() => form.platform === 'grok' && mediaProvider.value !== 'grok')
+watch(mediaProvider, (provider, previousProvider) => {
   if (form.platform !== 'grok' || form.type !== 'apikey') return
-  if (provider === 'muse') {
+  if (provider !== 'grok') {
     if (apiKeyBaseUrl.value === 'https://api.x.ai/v1') apiKeyBaseUrl.value = ''
-    modelRestrictionMode.value = 'whitelist'
-    allowedModels.value = ['muse-spark', 'muse-image', 'muse-video']
-    modelMappings.value = []
+    if (previousProvider === 'grok') {
+      modelRestrictionMode.value = 'whitelist'
+      allowedModels.value = ['muse-spark', 'muse-image', 'muse-video']
+      modelMappings.value = []
+    }
     upstreamBillingAutoProbeEnabled.value = false
   } else {
     allowedModels.value = [...getModelsByPlatform('grok')]
@@ -4951,7 +4954,7 @@ const syncPreviewCredentials = computed(() => {
     type: form.type,
     base_url: previewBaseUrl.value || undefined,
     api_key: apiKeyValue.value,
-    ...(form.platform === 'grok' && mediaProvider.value === 'muse' ? { media_provider: 'muse' } : {}),
+    ...(isMuseMediaProvider.value ? { media_provider: mediaProvider.value } : {}),
     ...(modelMapping ? { model_mapping: modelMapping } : {})
   }
 })
@@ -5648,7 +5651,7 @@ watch(
   [modelRestrictionMode, () => form.platform],
   ([newMode]) => {
     if (newMode === 'whitelist') {
-      allowedModels.value = form.platform === 'grok' && mediaProvider.value === 'muse'
+      allowedModels.value = isMuseMediaProvider.value
         ? ['muse-spark', 'muse-image', 'muse-video']
         : [...getModelsByPlatform(form.platform)]
     }
@@ -6499,7 +6502,7 @@ const handleSubmit = async () => {
   }
 
   // Determine default base URL based on platform
-  if (form.platform === 'grok' && mediaProvider.value === 'muse' && !apiKeyBaseUrl.value.trim()) {
+  if (isMuseMediaProvider.value && !apiKeyBaseUrl.value.trim()) {
     appStore.showError(t('admin.accounts.upstream.pleaseEnterBaseUrl'))
     return
   }
@@ -6519,8 +6522,8 @@ const handleSubmit = async () => {
     base_url: apiKeyBaseUrl.value.trim() || defaultBaseUrl,
     api_key: apiKeyValue.value.trim()
   }
-  if (form.platform === 'grok' && mediaProvider.value === 'muse') {
-    credentials.media_provider = 'muse'
+  if (isMuseMediaProvider.value) {
+    credentials.media_provider = mediaProvider.value
   }
   if (form.platform === 'gemini' && isOfficialGeminiBaseUrl(apiKeyBaseUrl.value)) {
     credentials.tier_id = geminiTierAIStudio.value

@@ -3,8 +3,10 @@ export default {
       mediaProvider: {
         title: '媒体供应商',
         grok: 'Grok（默认）',
-        muse: 'Muse2API',
-        hint: '选择 Muse2API 后，填写 Muse 服务地址及访问密钥，使用 Muse 原生模型。',
+        muse: 'Muse2API 直连',
+        museRelay: 'Muse 中转（Sub2API / OpenAI 兼容）',
+        hint: '填写 Muse2API 原生服务地址及访问密钥，使用 Muse 原生接口。',
+        relayHint: '填写支持 Muse 模型的 Sub2API / OpenAI 兼容中转服务地址及中转密钥，使用中转服务的视频接口。',
       },
       title: '账号管理',
       description: '管理 AI 平台账号和 Cookie',

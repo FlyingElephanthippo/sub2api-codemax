@@ -225,26 +225,76 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
 
   afterEach(() => vi.useRealTimers())
 
-  it('creates an explicit Muse provider with only its native model mapping and no billing probe', async () => {
+  it.each(['muse', 'muse-relay'])('creates the explicit %s provider with Muse models and no billing probe', async (provider) => {
     const wrapper = mountModal()
     await selectButtonByText(wrapper, 'Grok')
     await wrapper.get('[data-testid="grok-account-type-api-key"]').trigger('click')
-    await wrapper.get('[data-testid="media-provider"]').setValue('muse')
+    await wrapper.get('[data-testid="media-provider"]').setValue(provider)
     const textInputs = wrapper.findAll('form#create-account-form input[type="text"]')
     await textInputs[0]!.setValue('Muse private test')
     await textInputs[1]!.setValue('https://muse.example/v1')
     await wrapper.get('form#create-account-form input[type="password"]').setValue('test-muse-key')
+    expect(wrapper.getComponent(ModelWhitelistSelectorStub).props('syncCredentials')).toMatchObject({
+      media_provider: provider,
+      base_url: 'https://muse.example/v1',
+      model_mapping: { 'muse-spark': 'muse-spark', 'muse-image': 'muse-image', 'muse-video': 'muse-video' }
+    })
+    expect(wrapper.text()).toContain(provider === 'muse' ? 'admin.accounts.mediaProvider.hint' : 'admin.accounts.mediaProvider.relayHint')
     await wrapper.get('form#create-account-form').trigger('submit.prevent')
     await flushPromises()
     expect(createAccountMock).toHaveBeenCalledOnce()
     expect(createAccountMock.mock.calls[0]?.[0]).toMatchObject({
       platform: 'grok', type: 'apikey', upstream_billing_probe_enabled: false,
       credentials: {
-        media_provider: 'muse', base_url: 'https://muse.example/v1',
+        media_provider: provider, base_url: 'https://muse.example/v1',
         model_mapping: { 'muse-spark': 'muse-spark', 'muse-image': 'muse-image', 'muse-video': 'muse-video' }
       }
     })
     expect(probeUpstreamBillingMock).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('keeps custom Muse models when switching direct and relay modes, then clears the provider for Grok', async () => {
+    const wrapper = mountModal()
+    await selectButtonByText(wrapper, 'Grok')
+    await wrapper.get('[data-testid="grok-account-type-api-key"]').trigger('click')
+    await wrapper.get('[data-testid="media-provider"]').setValue('muse')
+    const textInputs = wrapper.findAll('form#create-account-form input[type="text"]')
+    await textInputs[0]!.setValue('Muse relay switch')
+    await textInputs[1]!.setValue('https://relay.example/v1')
+    await wrapper.get('form#create-account-form input[type="password"]').setValue('test-relay-key')
+    const whitelist = wrapper.getComponent(ModelWhitelistSelectorStub)
+    whitelist.vm.$emit('update:modelValue', ['muse-video'])
+    await wrapper.get('[data-testid="media-provider"]').setValue('muse-relay')
+
+    expect(whitelist.props('modelValue')).toEqual(['muse-video'])
+    expect(whitelist.props('syncCredentials')).toMatchObject({
+      media_provider: 'muse-relay',
+      base_url: 'https://relay.example/v1',
+      model_mapping: { 'muse-video': 'muse-video' }
+    })
+
+    await wrapper.get('[data-testid="media-provider"]').setValue('grok')
+    expect(whitelist.props('syncCredentials')).not.toHaveProperty('media_provider')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(createAccountMock.mock.calls[0]?.[0]?.credentials).not.toHaveProperty('media_provider')
+    wrapper.unmount()
+  })
+
+  it.each(['muse', 'muse-relay'])('requires an explicit service URL for the %s provider', async (provider) => {
+    const wrapper = mountModal()
+    await selectButtonByText(wrapper, 'Grok')
+    await wrapper.get('[data-testid="grok-account-type-api-key"]').trigger('click')
+    await wrapper.get('[data-testid="media-provider"]').setValue(provider)
+    const textInputs = wrapper.findAll('form#create-account-form input[type="text"]')
+    await textInputs[0]!.setValue('Muse missing URL')
+    expect((textInputs[1]!.element as HTMLInputElement).value).toBe('')
+    await wrapper.get('form#create-account-form input[type="password"]').setValue('test-muse-key')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(createAccountMock).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
