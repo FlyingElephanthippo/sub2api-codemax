@@ -1,3 +1,5 @@
+import adminAccessKeys from './adminAccessKeys'
+import mcp from './mcp'
 import landing from './landing'
 import common from './common'
 import dashboard from './dashboard'
@@ -7,8 +9,12 @@ import imageGen from './imageGen'
 import videoGen from './videoGen'
 import admin from './admin'
 import misc from './misc'
+import domesticIp from './domesticIp'
+import adminDomesticIp from './adminDomesticIp'
 
 export default {
+  adminAccessKeys,
+  mcp,
   ...landing,
   ...common,
   ...dashboard,
@@ -18,4 +24,6 @@ export default {
   ...videoGen,
   admin,
   ...misc,
+  ...domesticIp,
+  ...adminDomesticIp,
 }

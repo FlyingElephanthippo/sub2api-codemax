@@ -21,5 +21,8 @@ func TestAllPlatformsIncludesEveryConcretePlatform(t *testing.T) {
 		"typesafe",
 		"command_code",
 		"cline",
+		"aggregate_w",
+		"jimeng_intl",
+		"ollama_cloud",
 	}, AllPlatforms())
 }

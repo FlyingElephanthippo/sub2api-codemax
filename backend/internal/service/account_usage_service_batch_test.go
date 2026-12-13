@@ -128,6 +128,10 @@ func (r *usageBatchLogRepoStub) GetDailyStatsAggregated(context.Context, int64, 
 	return nil, nil
 }
 
+func (r *usageBatchLogRepoStub) GetUpstreamMetrics(context.Context, time.Time, time.Time) ([]UpstreamAccount, UpstreamMetrics, error) {
+	return nil, UpstreamMetrics{}, nil
+}
+
 func TestAccountUsageService_GetUsageBatch_BestEffortByAccount(t *testing.T) {
 	t.Parallel()
 
