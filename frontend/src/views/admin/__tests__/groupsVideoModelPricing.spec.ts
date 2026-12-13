@@ -6,16 +6,31 @@ import {
   videoModelPriceFamilyRows
 } from '../groupsVideoModelPricing'
 
-describe('Grok video model pricing form', () => {
-  it('provides editable rows for both canonical Grok video families', () => {
+describe('video model pricing form', () => {
+  it('provides Grok prices and the single Muse billing tier on a new group', () => {
     const form = createVideoModelPricesForm()
 
-    expect(videoModelPriceFamilyRows(form).map(({ key }) => key)).toEqual([
+    const rows = videoModelPriceFamilyRows(form)
+    expect(rows.map(({ key }) => key)).toEqual([
       'grok-imagine-video',
-      'grok-imagine-video-1.5'
+      'grok-imagine-video-1.5',
+      'muse-video'
     ])
+    expect(rows.find(row => row.key === 'muse-video')?.resolutions.map(tier => tier.key)).toEqual(['480p'])
+    expect(serializeVideoModelPrices(form)).toEqual({})
     expect(form['grok-imagine-video']['480p']).toBeNull()
     expect(form['grok-imagine-video-1.5']['1080p']).toBeNull()
+  })
+
+  it.each([0, 0.02])('round-trips an explicit Muse rate of %s and supports clearing it', rate => {
+    const form = createVideoModelPricesForm()
+    form['muse-video']['480p'] = rate
+    const saved = serializeVideoModelPrices(form)
+    expect(saved).toEqual({ 'muse-video': { '480p': rate } })
+    const reopened = createVideoModelPricesForm(saved)
+    expect(reopened['muse-video']['480p']).toBe(rate)
+    reopened['muse-video']['480p'] = ''
+    expect(serializeVideoModelPrices(reopened)).toEqual({})
   })
 
   it('serializes only finite non-negative prices and preserves future families', () => {

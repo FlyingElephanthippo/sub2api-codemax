@@ -19,8 +19,10 @@ describe("groups image pricing platform support", () => {
     expect(imagePricingPlatforms.has("grok")).toBe(true);
   });
 
-  it("enables video pricing controls for Grok only", () => {
+  it("enables video prices for both group types accepted by the video gateway", () => {
     expect(supportsVideoPricingPlatform("grok")).toBe(true);
+    expect(supportsVideoPricingPlatform("composite")).toBe(true);
+    expect(getDefaultVideoPreviewPrice("composite", "video_price_480p")).toBe(0.05);
     expect(supportsVideoPricingPlatform("openai")).toBe(false);
   });
 

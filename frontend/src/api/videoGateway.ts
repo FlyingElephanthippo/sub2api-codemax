@@ -63,7 +63,9 @@ async function gatewayFetch(path: string, key: string, options: RequestInit = {}
     let message = `HTTP ${response.status}`
     try {
       const data = await response.json()
-      message = String(data?.error?.message || data?.message || message)
+      message = data?.error?.type === 'muse_video_pricing_unavailable'
+        ? 'videoGen.musePricingUnavailable'
+        : String(data?.error?.message || data?.message || message)
     } catch { /* Keep the HTTP status when the response is not JSON. */ }
     throw new Error(message)
   }
