@@ -10,6 +10,9 @@ export interface UpstreamMetrics {
   cache_hit_rate: number | null
   output_tps: number | null
   tps_samples: number
+  ttfb_p50_ms: number | null
+  ttfb_p95_ms: number | null
+  ttfb_samples: number
   ttft_p50_ms: number | null
   ttft_p95_ms: number | null
   ttft_samples: number

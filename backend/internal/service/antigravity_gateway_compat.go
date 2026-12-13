@@ -455,6 +455,7 @@ func (s *AntigravityGatewayService) consumeAntigravityCompatResponse(
 	return &ForwardResult{
 		RequestID:                     requestID,
 		UpstreamHeaders:               resp.Header,
+		UpstreamTTFBMs:                upstreamTTFBMs(resp),
 		Usage:                         *streamResult.usage,
 		Model:                         call.request.originalModel,
 		UpstreamModel:                 call.billingModel,

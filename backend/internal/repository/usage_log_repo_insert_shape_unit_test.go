@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -50,6 +51,7 @@ func requireStaticInsertMatchesArgTypes(t *testing.T, query string) {
 		}
 	}
 	require.Equal(t, want, columns, "INSERT column list must match usageLogInsertArgTypes")
+	require.Equal(t, strings.TrimPrefix(usageLogSelectColumns, "id, "), strings.Join(strings.Fields(m[1]), " "))
 
 	seen := make(map[int]struct{}, want)
 	for _, ph := range usageLogPlaceholderRe.FindAllStringSubmatch(m[2], -1) {
@@ -64,6 +66,30 @@ func requireStaticInsertMatchesArgTypes(t *testing.T, query string) {
 		_, ok := seen[i]
 		require.True(t, ok, "missing placeholder $%d", i)
 	}
+}
+
+func TestPrepareUsageLogInsert_UpstreamTTFB(t *testing.T) {
+	const column = "upstream_ttfb_ms"
+	columns := strings.Split(strings.TrimPrefix(usageLogSelectColumns, "id, "), ", ")
+	idx := slices.Index(columns, column)
+	require.NotEqual(t, -1, idx)
+	require.Equal(t, "integer", usageLogInsertArgTypes[idx])
+	firstToken, zero := 580, 0
+	measured := prepareUsageLogInsert(&service.UsageLog{FirstTokenMs: &firstToken, UpstreamTTFBMs: &zero})
+	absent := prepareUsageLogInsert(&service.UsageLog{FirstTokenMs: &firstToken})
+	require.Equal(t, sql.NullInt64{Valid: true}, measured.args[idx])
+	require.Equal(t, sql.NullInt64{}, absent.args[idx])
+
+	batch, args := buildUsageLogBatchInsertQuery([]string{"a", "b"}, map[string]usageLogInsertPrepared{"a": measured, "b": absent})
+	bestEffort, bestEffortArgs := buildUsageLogBestEffortInsertQuery([]usageLogInsertPrepared{measured, absent})
+	for _, query := range []string{batch, bestEffort} {
+		// CTE column list, INSERT column list, and SELECT must stay aligned.
+		require.Equal(t, 3, strings.Count(strings.Join(strings.Fields(query), " "), strings.Join(columns, ", ")))
+	}
+	require.Equal(t, measured.args[idx], args[idx+1]) // synthetic input_index
+	require.Equal(t, absent.args[idx], args[len(columns)+idx+2])
+	require.Equal(t, measured.args[idx], bestEffortArgs[idx])
+	require.Equal(t, absent.args[idx], bestEffortArgs[len(columns)+idx])
 }
 
 // TestUsageLogStaticInsertShape_PlaceholdersMatchArgTypes 覆盖两条不经占位符生成器、

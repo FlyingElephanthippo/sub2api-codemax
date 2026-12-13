@@ -715,6 +715,7 @@ func (s *OpenAIGatewayService) handleAnthropicBufferedStreamingResponse(
 	result := &OpenAIForwardResult{
 		RequestID:                     requestID,
 		UpstreamHeaders:               resp.Header,
+		UpstreamTTFBMs:                upstreamTTFBMs(resp),
 		ResponseID:                    finalResponse.ID,
 		Usage:                         usage,
 		Model:                         originalModel,
@@ -1090,6 +1091,7 @@ func (s *OpenAIGatewayService) handleAnthropicStreamingResponse(
 		out := &OpenAIForwardResult{
 			RequestID:                     requestID,
 			UpstreamHeaders:               resp.Header,
+			UpstreamTTFBMs:                upstreamTTFBMs(resp),
 			ResponseID:                    responseID,
 			Usage:                         usage,
 			Model:                         originalModel,

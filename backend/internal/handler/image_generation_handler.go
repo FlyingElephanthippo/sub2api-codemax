@@ -123,17 +123,17 @@ func (h *ImageGenerationHandler) Archive(c *gin.Context) {
 	}
 
 	in := &service.ImageGenerationHistoryCreate{
-		TaskID:          strings.TrimSpace(c.PostForm("task_id")),
-		Model:           strings.TrimSpace(c.PostForm("model")),
-		Provider:        strings.TrimSpace(c.PostForm("provider")),
-		Prompt:          c.PostForm("prompt"),
-		ContentType:     strings.TrimSpace(c.PostForm("content_type")),
-		ContentURL:      strings.TrimSpace(c.PostForm("content_url")),
-		StorageObjectID: strings.TrimSpace(c.PostForm("storage_object_id")),
-		LibraryAssetID:  strings.TrimSpace(c.PostForm("library_asset_id")),
-		Status:          strings.TrimSpace(c.PostForm("status")),
-		Error:           strings.TrimSpace(c.PostForm("error")),
-		NormalizedParams: json.RawMessage(strings.TrimSpace(c.PostForm("normalized_params"))),
+		TaskID:            strings.TrimSpace(c.PostForm("task_id")),
+		Model:             strings.TrimSpace(c.PostForm("model")),
+		Provider:          strings.TrimSpace(c.PostForm("provider")),
+		Prompt:            c.PostForm("prompt"),
+		ContentType:       strings.TrimSpace(c.PostForm("content_type")),
+		ContentURL:        strings.TrimSpace(c.PostForm("content_url")),
+		StorageObjectID:   strings.TrimSpace(c.PostForm("storage_object_id")),
+		LibraryAssetID:    strings.TrimSpace(c.PostForm("library_asset_id")),
+		Status:            strings.TrimSpace(c.PostForm("status")),
+		Error:             strings.TrimSpace(c.PostForm("error")),
+		NormalizedParams:  json.RawMessage(strings.TrimSpace(c.PostForm("normalized_params"))),
 		ReferenceSnapshot: json.RawMessage(strings.TrimSpace(c.PostForm("reference_snapshot"))),
 	}
 

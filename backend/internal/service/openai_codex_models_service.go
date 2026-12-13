@@ -440,8 +440,7 @@ func newConfiguredCodexModelDescriptor(modelID string) configuredCodexModelDescr
 	modelFamilyID := codexProviderQualifiedModelID(modelID)
 	_, detectedPlatform := DetectModelPlatform(modelFamilyID)
 	unknownGPTModel := isOpenAICodexReasoningGPTModel(modelID) && !isKnownOpenAICodexReasoningGPTModel(modelID)
-	unknownCatalogModel := modelID != "" && (!detectedPlatform || unknownGPTModel) &&
-		!(isOpenAICodexGPTModel(modelID) && !unknownGPTModel)
+	unknownCatalogModel := modelID != "" && (unknownGPTModel || (!detectedPlatform && !isOpenAICodexGPTModel(modelID)))
 	if unknownCatalogModel {
 		noReasoningLevel = "medium"
 	}
@@ -731,8 +730,17 @@ func configuredCodexGPTReasoningLevels(modelID string) []configuredCodexReasonin
 	return levels
 }
 
+// Match the choices actually advertised by the bundled Codex descriptor.
+var codexFallbackLevels = sync.OnceValue(func() []configuredCodexReasoningLevel {
+	var model configuredCodexModelDescriptor
+	if err := json.Unmarshal(openai.CodexGPT61SolMetadata, &model); err != nil {
+		panic(err)
+	}
+	return model.SupportedReasoningLevels
+})
+
 func configuredCodexUnknownGPTReasoningLevels() []configuredCodexReasoningLevel {
-	return configuredCodexGPTReasoningLevels("gpt-6.1-sol")
+	return slices.Clone(codexFallbackLevels())
 }
 
 func isKnownOpenAICodexReasoningGPTModel(modelID string) bool {

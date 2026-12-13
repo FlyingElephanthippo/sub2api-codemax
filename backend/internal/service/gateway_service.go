@@ -715,6 +715,7 @@ type ForwardResult struct {
 	Stream                      bool
 	Duration                    time.Duration
 	FirstTokenMs                *int // 首字时间（流式请求）
+	UpstreamTTFBMs              *int // 成功的上游 HTTP 请求收到首个响应字节的耗时
 	ClientDisconnect            bool // 客户端是否在流式传输过程中断开
 	ReasoningEffort             *string
 	// RequestedReasoningEffort is the client-requested effort before mapping.

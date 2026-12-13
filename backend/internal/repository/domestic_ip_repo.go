@@ -219,7 +219,7 @@ func domesticIPReadEntries(ctx context.Context, tx *sql.Tx, userID int64) ([]ser
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	entries := make([]service.DomesticIPGrantEntry, 0, service.DomesticIPGrantMaxIPs)
 	for rows.Next() {
 		var entry service.DomesticIPGrantEntry

@@ -29,8 +29,8 @@
       <div v-if="loading && !report" class="flex justify-center py-12"><LoadingSpinner /></div>
 
       <template v-if="report">
-        <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          <div v-for="stat in summary" :key="stat.label" class="card min-w-0 p-4 sm:p-5">
+        <div class="grid grid-cols-2 gap-3 xl:grid-cols-5">
+          <div v-for="stat in summary" :key="stat.label" class="card min-w-0 p-4 first:col-span-2 xl:first:col-span-1">
             <div class="flex items-center gap-2 text-xs font-semibold text-gray-600 dark:text-dark-300">
               <Icon :name="stat.icon" size="sm" class="shrink-0 text-primary-600 dark:text-primary-400" />{{ stat.label }}
             </div>
@@ -63,6 +63,10 @@
                 <span class="metric">{{ row.output_tps == null ? '—' : `${number(row.output_tps)} tok/s` }}</span>
                 <div class="detail">{{ t('admin.upstreamMonitor.samples', { count: number(row.tps_samples) }) }}</div>
               </template>
+              <template #cell-ttfb_p95_ms="{ row }">
+                <span class="metric">P95 {{ ms(row.ttfb_p95_ms) }}</span>
+                <div class="detail">P50 {{ ms(row.ttfb_p50_ms) }} · {{ t('admin.upstreamMonitor.samples', { count: number(row.ttfb_samples ?? 0) }) }}</div>
+              </template>
               <template #cell-ttft_p95_ms="{ row }">
                 <span class="metric">P95 {{ ms(row.ttft_p95_ms) }}</span>
                 <div class="detail">P50 {{ ms(row.ttft_p50_ms) }} · {{ t('admin.upstreamMonitor.samples', { count: number(row.ttft_samples) }) }}</div>
@@ -81,7 +85,10 @@
         <details class="text-xs leading-5 text-gray-600 dark:text-dark-300">
           <summary class="w-fit cursor-pointer font-medium">{{ t('admin.upstreamMonitor.definitions') }}</summary>
           <ul class="mt-2 list-disc space-y-1 pl-5">
-            <li>{{ t('admin.upstreamMonitor.cacheHelp') }}</li><li>{{ t('admin.upstreamMonitor.tpsHelp') }}</li><li>{{ t('admin.upstreamMonitor.ttftHelp') }}</li>
+            <li>{{ t('admin.upstreamMonitor.cacheHelp') }}</li>
+            <li>{{ t('admin.upstreamMonitor.tpsHelp') }}</li>
+            <li>{{ t('admin.upstreamMonitor.ttfbHelp') }}</li>
+            <li>{{ t('admin.upstreamMonitor.ttftHelp') }}</li>
           </ul>
         </details>
       </template>
@@ -90,7 +97,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getUpstreamReport, queryUpstreamBalance, type UpstreamBalance, type UpstreamBalanceQueryState, type UpstreamReport, type UpstreamWindow } from '@/api/admin/upstreamMonitor'
 import AppLayout from '@/components/layout/AppLayout.vue'
@@ -100,11 +107,13 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'
+import { useAdminComplianceStore } from '@/stores/adminCompliance'
 import { platformDisplayName } from '@/constants/platformCatalog'
 import { extractApiErrorCode } from '@/utils/apiError'
 import UpstreamQuotaCell from './UpstreamQuotaCell.vue'
 
 const { t, locale } = useI18n()
+const compliance = useAdminComplianceStore()
 const windows: UpstreamWindow[] = ['1h', '6h', '24h', '7d']
 const selectedWindow = ref<UpstreamWindow>('24h')
 const report = ref<UpstreamReport | null>(null)
@@ -122,6 +131,7 @@ const columns = computed(() => [
   { key: 'requests', label: t('admin.upstreamMonitor.requests') },
   { key: 'cache_hit_rate', label: t('admin.upstreamMonitor.cacheRate') },
   { key: 'output_tps', label: t('admin.upstreamMonitor.outputTps') },
+  { key: 'ttfb_p95_ms', label: t('admin.upstreamMonitor.firstByte') },
   { key: 'ttft_p95_ms', label: t('admin.upstreamMonitor.firstEvent') },
   { key: 'quota', label: t('admin.upstreamMonitor.quota') }
 ])
@@ -157,6 +167,11 @@ const summary = computed(() => {
       unit: totals.output_tps == null ? '' : 'tok/s', detail: samples(totals.tps_samples)
     },
     {
+      icon: 'server', label: t('admin.upstreamMonitor.ttfbP95'),
+      value: totals.ttfb_p95_ms == null ? '—' : number(totals.ttfb_p95_ms),
+      unit: totals.ttfb_p95_ms == null ? '' : 'ms', detail: `P50 ${ms(totals.ttfb_p50_ms)} · ${samples(totals.ttfb_samples ?? 0)}`
+    },
+    {
       icon: 'clock', label: t('admin.upstreamMonitor.ttftP95'),
       value: totals.ttft_p95_ms == null ? '—' : number(totals.ttft_p95_ms),
       unit: totals.ttft_p95_ms == null ? '' : 'ms', detail: `P50 ${ms(totals.ttft_p50_ms)} · ${samples(totals.ttft_samples)}`
@@ -166,7 +181,7 @@ const summary = computed(() => {
 
 const { enabled, intervalSeconds, countdown, intervals, setEnabled, setInterval, start, resetCountdown } = useAutoRefresh({
   storageKey: 'upstream-monitor-refresh', intervals: [60, 120, 300], defaultInterval: 60,
-  shouldPause: () => loading.value || document.hidden,
+  shouldPause: () => loading.value || document.hidden || compliance.shouldShow,
   onRefresh: load
 })
 
@@ -179,6 +194,7 @@ function selectWindow(period: UpstreamWindow) {
 }
 
 async function load() {
+  if (compliance.shouldShow) return
   activeRequest?.abort()
   const controller = new AbortController()
   activeRequest = controller
@@ -191,7 +207,7 @@ async function load() {
     report.value = result
     page.value = Math.min(page.value, Math.max(1, Math.ceil(result.accounts.length / pageSize)))
   } catch {
-    if (!controller.signal.aborted) failed.value = true
+    if (!controller.signal.aborted && !compliance.shouldShow) failed.value = true
   } finally {
     if (!controller.signal.aborted) loading.value = false
   }
@@ -216,6 +232,10 @@ async function checkBalance(accountID: number) {
     balanceRequests.delete(accountID)
   }
 }
+
+watch(() => compliance.shouldShow, (pending) => {
+  if (!pending && compliance.status?.required === false) void load()
+})
 
 onMounted(() => {
   void load()

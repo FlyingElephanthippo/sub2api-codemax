@@ -172,14 +172,16 @@ func TestGatewayServiceRecordUsage_PreservesRequestedAndUpstreamModels(t *testin
 	usageRepo := &openAIRecordUsageLogRepoStub{inserted: true}
 	svc := newGatewayRecordUsageServiceForTest(usageRepo, &openAIRecordUsageUserRepoStub{}, &openAIRecordUsageSubRepoStub{})
 	mappedModel := "claude-sonnet-4-20250514"
+	ttfb := 42
 
 	err := svc.RecordUsage(context.Background(), &RecordUsageInput{
 		Result: &ForwardResult{
-			RequestID:     "gateway_models_split",
-			Usage:         ClaudeUsage{InputTokens: 10, OutputTokens: 6},
-			Model:         "claude-sonnet-4",
-			UpstreamModel: mappedModel,
-			Duration:      time.Second,
+			RequestID:      "gateway_models_split",
+			UpstreamTTFBMs: &ttfb,
+			Usage:          ClaudeUsage{InputTokens: 10, OutputTokens: 6},
+			Model:          "claude-sonnet-4",
+			UpstreamModel:  mappedModel,
+			Duration:       time.Second,
 		},
 		APIKey:  &APIKey{ID: 501, Quota: 100},
 		User:    &User{ID: 601},
@@ -189,6 +191,8 @@ func TestGatewayServiceRecordUsage_PreservesRequestedAndUpstreamModels(t *testin
 	require.NoError(t, err)
 	require.NotNil(t, usageRepo.lastLog)
 	require.Equal(t, "claude-sonnet-4", usageRepo.lastLog.Model)
+	require.Equal(t, &ttfb, usageRepo.lastLog.UpstreamTTFBMs)
+	require.Nil(t, usageRepo.lastLog.FirstTokenMs)
 	require.Equal(t, "claude-sonnet-4", usageRepo.lastLog.RequestedModel)
 	require.NotNil(t, usageRepo.lastLog.UpstreamModel)
 	require.Equal(t, mappedModel, *usageRepo.lastLog.UpstreamModel)

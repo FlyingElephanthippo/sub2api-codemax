@@ -11,10 +11,11 @@ import (
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 )
 
+const DomesticIPGrantMinimumPaidCents int64 = 20000
+
 const (
-	DomesticIPGrantMinimumPaidCents int64 = 20000
-	DomesticIPGrantMaxIPs                 = 3
-	DomesticIPGrantDailyLimit             = 5
+	DomesticIPGrantMaxIPs     = 3
+	DomesticIPGrantDailyLimit = 5
 )
 
 var (

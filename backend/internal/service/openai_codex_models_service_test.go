@@ -502,7 +502,9 @@ func TestBuildCodexModelsManifestUsesFullReasoningChoicesForUnknownGPTModels(t *
 		"openai/gpt-7-custom",
 		"gpt-foo",
 	}
-	wantLevels := configuredCodexGPTReasoningLevels("gpt-6.1-sol")
+	reference, err := BuildCodexModelsManifest([]string{"gpt-6.1-sol"})
+	require.NoError(t, err)
+	wantLevels := configuredCodexReasoningLevelsFromManifest(t, decodeCodexManifestModels(t, reference)[0])
 
 	body, err := BuildCodexModelsManifest(modelIDs)
 	require.NoError(t, err)

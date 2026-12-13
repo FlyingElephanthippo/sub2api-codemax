@@ -28,6 +28,10 @@ const museReferenceImageMaxBytes = 10 << 20
 
 type museVideoPendingContextKey struct{}
 
+func museValidationError(message string) error {
+	return errors.New("Muse " + message)
+}
+
 // IsMuseMediaAccount is explicit: a custom Grok base URL alone never enables Muse semantics.
 func IsMuseMediaAccount(account *Account) bool {
 	return account != nil && account.IsGrok() && account.Type == AccountTypeAPIKey &&
@@ -42,11 +46,11 @@ func WithMuseVideoPendingBilling(ctx context.Context, pending *GrokVideoPendingB
 // The 480p key is the configured base billing tier, not a guarantee of output dimensions.
 func ValidateMuseVideoPricing(apiKey *APIKey) error {
 	if apiKey == nil || apiKey.Group == nil {
-		return errors.New("Muse video requires an explicit group muse-video/480p price")
+		return museValidationError("video requires an explicit group muse-video/480p price")
 	}
 	price := LookupVideoModelPrice(apiKey.Group.VideoModelPrices, MuseVideoModel, VideoBillingResolution480P)
 	if price == nil || *price < 0 || math.IsNaN(*price) || math.IsInf(*price, 0) {
-		return errors.New("Muse video requires an explicit finite nonnegative group muse-video/480p price")
+		return museValidationError("video requires an explicit finite nonnegative group muse-video/480p price")
 	}
 	return nil
 }
@@ -174,10 +178,10 @@ func ParseMuseVideoRequest(contentType string, body []byte) (GrokMediaRequestInf
 		info.DurationSeconds = seconds
 	}
 	if !validMuseVideoDuration(info.DurationSeconds) {
-		return info, nil, errors.New("Muse video requested duration must be 5, 6, 8, or 10 seconds")
+		return info, nil, museValidationError("video requested duration must be 5, 6, 8, or 10 seconds")
 	}
 	if n, exists, err := museIntegerField(fields, "n"); err != nil || (exists && n != 1) {
-		return info, nil, errors.New("Muse video supports n=1 only")
+		return info, nil, museValidationError("video supports n=1 only")
 	}
 	payload := map[string]any{"model": MuseVideoModel, "prompt": info.Prompt, "duration": info.DurationSeconds}
 	for _, name := range []string{"size", "aspect_ratio", "extra", "resolution"} {
@@ -192,7 +196,7 @@ func ParseMuseVideoRequest(contentType string, body []byte) (GrokMediaRequestInf
 	info.Size, _ = stringField("size")
 	info.AspectRatio, _ = stringField("aspect_ratio")
 	if resolution, _ := stringField("resolution"); resolution != "" && resolution != VideoBillingResolution480P {
-		return info, nil, errors.New("Muse video currently supports only the base 480p billing tier; output dimensions are determined by Muse")
+		return info, nil, museValidationError("video currently supports only the base 480p billing tier; output dimensions are determined by Muse")
 	}
 	if timeout, exists, err := museIntegerField(fields, "timeout"); err != nil {
 		return info, nil, err
@@ -307,7 +311,7 @@ func museBaseURL(account *Account, cfgValidator func(string) (string, error)) (*
 	}
 	u, err := url.Parse(validated)
 	if err != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/" && u.Path != "/v1" && u.Path != "/v1/") {
-		return nil, errors.New("Muse base URL must be an origin with an optional /v1 path")
+		return nil, museValidationError("base URL must be an origin with an optional /v1 path")
 	}
 	u.Path, u.RawPath = "", ""
 	return u, nil
@@ -318,18 +322,18 @@ func museBaseURL(account *Account, cfgValidator func(string) (string, error)) (*
 func museVideoContentURL(base *url.URL, raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.RawPath != "" || strings.Contains(raw, "%") || strings.Contains(raw, "\\") {
-		return "", errors.New("Muse returned an unsupported video media URL")
+		return "", museValidationError("returned an unsupported video media URL")
 	}
 	if u.IsAbs() {
 		if !strings.EqualFold(u.Scheme, base.Scheme) || !strings.EqualFold(u.Host, base.Host) {
-			return "", errors.New("Muse video media URL must match the configured origin")
+			return "", museValidationError("video media URL must match the configured origin")
 		}
 	} else if u.Host != "" {
-		return "", errors.New("Muse video media URL must match the configured origin")
+		return "", museValidationError("video media URL must match the configured origin")
 	}
 	filename := strings.TrimPrefix(u.Path, "/v1/media/")
 	if filename == u.Path || !museMediaFilePattern.MatchString(filename) {
-		return "", errors.New("Muse video media URL must identify a video in /v1/media")
+		return "", museValidationError("video media URL must identify a video in /v1/media")
 	}
 	return base.ResolveReference(&url.URL{Path: "/v1/media/" + filename}).String(), nil
 }
@@ -503,11 +507,12 @@ func (s *OpenAIGatewayService) forwardMuseVideo(ctx context.Context, c *gin.Cont
 	if created := gjson.GetBytes(respBody, "created_at"); created.Exists() {
 		public["created_at"] = created.Value()
 	}
-	if state == "done" {
+	switch state {
+	case "done":
 		public["progress"] = 100
 		public["video"] = gin.H{"url": grokMediaContentProxyURL(c, id), "duration": info.DurationSeconds}
 		public["url"] = grokMediaContentProxyURL(c, id)
-	} else if state == "failed" {
+	case "failed":
 		// Upstream errors can contain account details or external URLs.
 		public["error"] = gin.H{"code": "muse_generation_failed", "message": "Muse video generation failed"}
 	}

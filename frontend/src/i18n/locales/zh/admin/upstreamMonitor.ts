@@ -11,6 +11,8 @@ export default {
     cacheRead: '读取 {value} Token',
     cacheWrite: '写入 {value} Token',
     outputTps: '输出 TPS',
+    firstByte: 'HTTP 首字节',
+    ttfbP95: 'HTTP 首字节 P95',
     firstEvent: '流式首响应',
     ttftP95: '流式首响应 P95',
     samples: '{count} 个有效样本',
@@ -43,6 +45,7 @@ export default {
     definitions: '指标口径',
     cacheHelp: '缓存命中率按输入 Token 计算。分子为缓存读取量，分母为未缓存输入、缓存读取和缓存写入之和。',
     tpsHelp: '输出 TPS 取有效文本请求的输出 Token 总量除以这些请求的总耗时（秒），包含等待首响应的时间。',
-    ttftHelp: '流式首响应（TTFT）取中转站记录的首个有效响应事件耗时，单位毫秒。P50 为中位数，P95 表示 95% 的样本在该时间以内。HTTP 首个网络字节需要单独测量。'
+    ttfbHelp: 'HTTP 首字节（TTFB）从中转站发起上游 HTTP 请求计时，到收到响应的首个字节为止。只统计有实测值的文本请求。',
+    ttftHelp: '流式首响应（TTFT）衡量中转站等到首个有效流式事件的时间。P50 为中位数，P95 表示 95% 的样本在该时间以内。'
   }
 }

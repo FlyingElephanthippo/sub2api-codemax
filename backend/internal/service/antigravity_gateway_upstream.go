@@ -150,6 +150,7 @@ func (s *AntigravityGatewayService) ForwardUpstream(ctx context.Context, c *gin.
 		FirstTokenMs:                  firstTokenMs,
 		ClientDisconnect:              clientDisconnect,
 		UpstreamHeaders:               resp.Header,
+		UpstreamTTFBMs:                upstreamTTFBMs(resp),
 		Usage:                         *usage,
 	}, nil
 }

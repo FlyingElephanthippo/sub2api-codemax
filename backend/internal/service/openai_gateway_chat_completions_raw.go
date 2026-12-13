@@ -412,6 +412,7 @@ func (s *OpenAIGatewayService) streamRawChatCompletions(
 		return &OpenAIForwardResult{
 			RequestID:                     requestID,
 			UpstreamHeaders:               resp.Header,
+			UpstreamTTFBMs:                upstreamTTFBMs(resp),
 			Usage:                         usage,
 			Model:                         originalModel,
 			BillingModel:                  billingModel,
@@ -582,6 +583,7 @@ func (s *OpenAIGatewayService) bufferRawChatCompletions(
 	return &OpenAIForwardResult{
 		RequestID:                     requestID,
 		UpstreamHeaders:               resp.Header,
+		UpstreamTTFBMs:                upstreamTTFBMs(resp),
 		Usage:                         usage,
 		Model:                         originalModel,
 		BillingModel:                  billingModel,

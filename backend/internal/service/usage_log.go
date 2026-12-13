@@ -182,6 +182,7 @@ type UsageLog struct {
 	NativeCompactionV2 bool
 	DurationMs         *int
 	FirstTokenMs       *int
+	UpstreamTTFBMs     *int // HTTP first response byte from upstream, nil when unobserved.
 	UserAgent          *string
 	IPAddress          *string
 	// SessionID is the explicit client-provided request correlation identifier

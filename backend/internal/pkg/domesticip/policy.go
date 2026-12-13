@@ -116,7 +116,7 @@ func NewPolicy(options Options) (*Policy, error) {
 	if err != nil {
 		return nil, errors.New("cannot open domestic IP policy snapshot")
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	data, err := io.ReadAll(io.LimitReader(file, maxSnapshotBytes+1))
 	if err != nil || len(data) > maxSnapshotBytes {
 		return nil, errors.New("cannot read domestic IP policy snapshot within size limit")

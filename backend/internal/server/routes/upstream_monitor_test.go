@@ -96,6 +96,8 @@ func TestUpstreamMonitorAdminRoute(t *testing.T) {
 		require.Contains(t, w.Body.String(), `"output_tps":null`)
 		require.Contains(t, w.Body.String(), `"cache_hit_rate":null`)
 		require.Contains(t, w.Body.String(), `"ttft_p50_ms":null`)
+		require.Contains(t, w.Body.String(), `"ttfb_p95_ms":null`)
+		require.Contains(t, w.Body.String(), `"ttfb_samples":0`)
 	}
 	require.Equal(t, http.StatusOK, get(2, "?window=24h").Code)
 	require.Equal(t, 4, usageRepo.reads)

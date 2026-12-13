@@ -11,6 +11,8 @@ export default {
     cacheRead: 'Read {value} tokens',
     cacheWrite: 'Wrote {value} tokens',
     outputTps: 'Output TPS',
+    firstByte: 'HTTP first byte',
+    ttfbP95: 'HTTP first byte P95',
     firstEvent: 'First stream event',
     ttftP95: 'First stream event P95',
     samples: '{count} valid samples',
@@ -43,6 +45,7 @@ export default {
     definitions: 'Metric definitions',
     cacheHelp: 'The cache hit rate is the number of input tokens read from cache divided by the sum of uncached input tokens, cache reads and cache writes.',
     tpsHelp: 'Output TPS is the total output tokens of eligible text requests divided by their combined duration in seconds, including time spent waiting for a response.',
-    ttftHelp: 'First stream event (TTFT) is the time in milliseconds until the first usable response event recorded by the relay. P50 is the median and P95 is the 95th percentile. HTTP first-byte timing requires a separate measurement.'
+    ttfbHelp: 'HTTP first byte (TTFB) measures the time from the relay starting an upstream HTTP request to receiving the first response byte. Only text requests with a recorded measurement count.',
+    ttftHelp: 'First stream event (TTFT) measures the time until the relay receives the first usable stream event. P50 is the median and P95 is the 95th percentile.'
   }
 }

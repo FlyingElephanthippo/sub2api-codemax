@@ -1,4 +1,6 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { useAdminComplianceStore } from '@/stores/adminCompliance'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { UpstreamAccountMetrics, UpstreamMetrics, UpstreamReport } from '@/api/admin/upstreamMonitor'
 import messages from '@/i18n/locales/en/admin/upstreamMonitor'
@@ -21,11 +23,13 @@ vi.mock('vue-i18n', async () => ({
 
 const blank: UpstreamMetrics = {
   requests: 0, input_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0, cache_hit_rate: null,
-  output_tps: null, tps_samples: 0, ttft_p50_ms: null, ttft_p95_ms: null, ttft_samples: 0
+  output_tps: null, tps_samples: 0, ttfb_p50_ms: null, ttfb_p95_ms: null, ttfb_samples: 0,
+  ttft_p50_ms: null, ttft_p95_ms: null, ttft_samples: 0
 }
 const sample: UpstreamMetrics = {
   requests: 10, input_tokens: 70, cache_read_tokens: 25, cache_write_tokens: 5, cache_hit_rate: 0.25,
-  output_tps: 12.6, tps_samples: 8, ttft_p50_ms: 15, ttft_p95_ms: 840, ttft_samples: 4
+  output_tps: 12.6, tps_samples: 8, ttfb_p50_ms: 0, ttfb_p95_ms: 250, ttfb_samples: 6,
+  ttft_p50_ms: 15, ttft_p95_ms: 840, ttft_samples: 4
 }
 const account = (id: number, extra: Partial<UpstreamAccountMetrics> = {}): UpstreamAccountMetrics => ({
   ...blank, account_id: id, name: `Upstream ${id}`, platform: 'openai', deleted: false, ...extra
@@ -45,17 +49,30 @@ async function click(text: string) {
   await flushPromises()
 }
 
-beforeEach(() => { vi.resetAllMocks(); localStorage.clear() })
+beforeEach(() => { vi.resetAllMocks(); localStorage.clear(); setActivePinia(createPinia()) })
 afterEach(() => screen.unmount())
 
 describe('upstream monitor', () => {
+  it('waits for administrator acknowledgement and then loads the current report once', async () => {
+    const compliance = useAdminComplianceStore()
+    compliance.requireAcknowledgement()
+    http.get.mockResolvedValue({ data: snapshot([account(1, sample)], sample) })
+    await render()
+    expect(http.get).not.toHaveBeenCalled()
+    http.post.mockResolvedValueOnce({ data: { ...compliance.status, required: false } })
+    await compliance.accept('test')
+    await flushPromises()
+    expect(http.get).toHaveBeenCalledTimes(1)
+    expect(screen.get('[data-row-id="1"]').text()).toContain('P95 250 ms')
+  })
+
   it('loads the 24-hour admin endpoint and reports measured values and sample sizes', async () => {
     http.get.mockResolvedValue({ data: snapshot([account(1, sample), account(2)], sample) })
     await render()
     expect(http.get).toHaveBeenCalledWith('/admin/usage/upstreams', { params: { window: '24h' }, signal: expect.any(AbortSignal) })
     expect(http.post).not.toHaveBeenCalled()
     const measured = screen.get('[data-row-id="1"]').text()
-    for (const metric of ['25%', 'Read 25 tokens', 'Wrote 5 tokens', '12.6 tok/s', '8 valid samples', 'P50 15 ms', 'P95 840 ms']) {
+    for (const metric of ['25%', 'Read 25 tokens', 'Wrote 5 tokens', '12.6 tok/s', '8 valid samples', 'P50 0 ms', 'P95 250 ms', '6 valid samples', 'P50 15 ms', 'P95 840 ms']) {
       expect(measured).toContain(metric)
     }
     expect(screen.get('[data-row-id="2"]').text()).toContain('P95 —')

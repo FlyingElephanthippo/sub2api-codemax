@@ -169,6 +169,7 @@ func (s *OpenAIGatewayService) ForwardEmbeddings(
 	return &OpenAIForwardResult{
 		RequestID:       firstNonEmptyString(resp.Header.Get("x-request-id"), resp.Header.Get("request-id")),
 		UpstreamHeaders: resp.Header,
+		UpstreamTTFBMs:  upstreamTTFBMs(resp),
 		Usage:           extractOpenAIEmbeddingsUsage(respBody),
 		Model:           originalModel,
 		BillingModel:    billingModel,

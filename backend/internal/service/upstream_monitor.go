@@ -19,6 +19,9 @@ type UpstreamMetrics struct {
 	TTFTP50Ms        *float64 `json:"ttft_p50_ms"`
 	TTFTP95Ms        *float64 `json:"ttft_p95_ms"`
 	TPSSamples       int64    `json:"tps_samples"`
+	TTFBSamples      int64    `json:"ttfb_samples"`
+	TTFBP50Ms        *float64 `json:"ttfb_p50_ms"`
+	TTFBP95Ms        *float64 `json:"ttfb_p95_ms"`
 	OutputTPS        *float64 `json:"output_tps"`
 }
 

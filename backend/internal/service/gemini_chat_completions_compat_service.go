@@ -322,6 +322,7 @@ func (s *GeminiMessagesCompatService) forwardClaudeBodyAsOpenAI(
 	return &ForwardResult{
 		RequestID:        requestID,
 		UpstreamHeaders:  resp.Header,
+		UpstreamTTFBMs:   upstreamTTFBMs(resp),
 		Usage:            *usage,
 		Model:            originalModel,
 		UpstreamModel:    mappedModel,

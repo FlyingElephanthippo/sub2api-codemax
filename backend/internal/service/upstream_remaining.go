@@ -96,7 +96,7 @@ func (s *AccountTestService) QueryUpstreamRemaining(ctx context.Context, account
 	if err != nil || resp == nil || resp.Body == nil {
 		return nil, errRemainingUnavailable
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusMethodNotAllowed {
 		return nil, errRemainingUnsupported
 	}

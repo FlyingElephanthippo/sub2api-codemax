@@ -51,12 +51,12 @@ func ParseMuseImageRequest(contentType string, body []byte) (GrokMediaRequestInf
 				name := part.FormName()
 				if name != "image" && name != "image[]" && name != "images" && !strings.HasPrefix(name, "image[") {
 					_ = part.Close()
-					return info, nil, errors.New("Muse image edits support reference images only; masks are unavailable")
+					return info, nil, museValidationError("image edits support reference images only; masks are unavailable")
 				}
 				data, readErr := io.ReadAll(io.LimitReader(part, museReferenceImageMaxBytes+1))
 				_ = part.Close()
 				if readErr != nil || len(data) > museReferenceImageMaxBytes {
-					return info, nil, errors.New("Muse reference image exceeds 10 MiB")
+					return info, nil, museValidationError("reference image exceeds 10 MiB")
 				}
 				totalBytes += len(data)
 				dataURL, err := museImageDataURL(data, part.Header.Get("Content-Type"))
@@ -84,20 +84,20 @@ func ParseMuseImageRequest(contentType string, body []byte) (GrokMediaRequestInf
 		return info, nil, errors.New("model must be muse-image")
 	}
 	if async, exists := fields["async"]; exists && async != false && async != "false" && async != "0" {
-		return info, nil, errors.New("Muse image requests must be synchronous; async is unavailable")
+		return info, nil, museValidationError("image requests must be synchronous; async is unavailable")
 	}
 	if n, exists, err := museIntegerField(fields, "n"); err != nil || (exists && n != 1) {
-		return info, nil, errors.New("Muse image supports n=1 only")
+		return info, nil, museValidationError("image supports n=1 only")
 	}
 	if _, exists := fields["mask"]; exists {
-		return info, nil, errors.New("Muse image masks are unavailable")
+		return info, nil, museValidationError("image masks are unavailable")
 	}
 	payload := map[string]any{"model": "muse-image", "async": false}
 	for _, name := range []string{"prompt", "size", "aspect_ratio", "response_format", "extra"} {
 		if value, exists := fields[name]; exists {
 			text, ok := value.(string)
 			if !ok {
-				return info, nil, errors.New("Muse image text fields must be strings")
+				return info, nil, museValidationError("image text fields must be strings")
 			}
 			payload[name] = text
 		}
@@ -106,7 +106,7 @@ func ParseMuseImageRequest(contentType string, body []byte) (GrokMediaRequestInf
 		return info, nil, err
 	} else if exists {
 		if timeout < 1 || timeout > 600 {
-			return info, nil, errors.New("Muse image timeout must be between 1 and 600 seconds")
+			return info, nil, museValidationError("image timeout must be between 1 and 600 seconds")
 		}
 		payload["timeout"] = timeout
 	}
@@ -134,14 +134,14 @@ func ParseMuseImageRequest(contentType string, body []byte) (GrokMediaRequestInf
 			} else {
 				u, err := url.Parse(reference)
 				if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" {
-					return info, nil, errors.New("Muse image references require HTTPS or image data URLs")
+					return info, nil, museValidationError("image references require HTTPS or image data URLs")
 				}
 			}
 			references = append(references, reference)
 		}
 	}
 	if len(references) > 4 || totalBytes > 24<<20 {
-		return info, nil, errors.New("Muse supports at most four reference images totaling 24 MiB")
+		return info, nil, museValidationError("supports at most four reference images totaling 24 MiB")
 	}
 	if len(references) > 0 {
 		payload["images"] = references
