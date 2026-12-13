@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 
-import type { ApiKey } from '@/types'
+import type { ApiKey, Group } from '@/types'
 import { keysAPI } from '@/api'
 import KeysView from '../KeysView.vue'
 
@@ -156,7 +156,7 @@ const TablePageLayoutStub = {
 
 const DataTableStub = {
   name: 'DataTable',
-  props: { columns: Array, data: Array, selectedKeys: Array, selectable: Boolean },
+  props: { columns: Array, data: Array, selectedKeys: Array, selectable: Boolean, loading: Boolean },
   emits: ['sort', 'update:selectedKeys'],
   template: `
     <div>
@@ -176,6 +176,9 @@ const DataTableStub = {
         <slot name="cell-actions" :row="row" />
         <div data-test="current-concurrency">
           <slot name="cell-current_concurrency" :value="row.current_concurrency" :row="row" />
+        </div>
+        <div data-test="usage">
+          <slot name="cell-usage" :row="row" />
         </div>
         <div
           v-if="columns.some((col) => col.key === 'last_used_ip')"
@@ -295,6 +298,226 @@ describe('user KeysView column settings', () => {
     getAvailableGroups.mockResolvedValue([])
     getUserGroupRates.mockResolvedValue({})
     isCurrentStep.mockReturnValue(false)
+  })
+
+  describe('client imports', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      vi.spyOn(window, 'open').mockReturnValue(null)
+      vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    })
+
+    afterEach(() => {
+      vi.runOnlyPendingTimers()
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+    })
+
+    function mockGroupedKey(platform: Group['platform']) {
+      const group: Pick<Group, 'platform'> = { platform }
+      const key = { ...createApiKey(), name: '  Shared / + Key  ', key: 'sk-test+/?&=#fragment' }
+      listKeys.mockResolvedValueOnce({
+        items: [{ ...key, group_id: 42, group }], total: 1, page: 1, page_size: 20, pages: 1,
+      })
+      return key
+    }
+
+    function expectNoKeyChanges() {
+      expect(copyToClipboard).not.toHaveBeenCalled()
+      expect(keysAPI.create).not.toHaveBeenCalled()
+      expect(updateKey).not.toHaveBeenCalled()
+    }
+
+    it.each([
+      { platform: 'anthropic', endpoints: { anthropic: 'https://gateway.example.test/proxy' } },
+      {
+        platform: 'openai', endpoints: {
+          chat: 'https://gateway.example.test/proxy/v1',
+          responses: 'https://gateway.example.test/proxy/v1',
+        },
+      },
+      { platform: 'gemini', endpoints: { gemini: 'https://gateway.example.test/proxy/v1beta' } },
+      {
+        platform: 'antigravity', endpoints: {
+          anthropic: 'https://gateway.example.test/proxy/antigravity',
+          gemini: 'https://gateway.example.test/proxy/antigravity/v1beta',
+        },
+      },
+      {
+        platform: 'composite', endpoints: {
+          chat: 'https://gateway.example.test/proxy/v1',
+          responses: 'https://gateway.example.test/proxy/v1',
+          anthropic: 'https://gateway.example.test/proxy',
+          gemini: 'https://gateway.example.test/proxy/v1beta',
+        },
+      },
+    ] as const)('opens Magpie with the selected $platform key and configured site details', async ({ platform, endpoints }) => {
+      const key = mockGroupedKey(platform)
+      getPublicSettings.mockResolvedValue({
+        api_base_url: 'https://gateway.example.test/proxy/v1/', site_name: '  My Gateway  ',
+      })
+      const wrapper = await mountView()
+
+      await getButtonByText(wrapper, 'keys.importToMagpie').trigger('click')
+
+      expect(window.open).toHaveBeenCalledOnce()
+      const [target, windowName] = vi.mocked(window.open).mock.calls[0]
+      const url = new URL(String(target))
+      expect(windowName).toBe('_self')
+      expect(`${url.origin}${url.pathname}`).toBe('https://usemagpie.ai/import')
+      expect(url.search).toBe('')
+      expect(Object.fromEntries(new URLSearchParams(url.hash.slice(1)))).toEqual({
+        name: 'My Gateway - Shared / + Key', key: key.key, ...endpoints,
+      })
+      expectNoKeyChanges()
+      wrapper.unmount()
+    })
+
+    it('uses the current origin and default site when Magpie import settings and key group are missing', async () => {
+      const key = { ...createApiKey(), name: '   ' }
+      listKeys.mockResolvedValueOnce({ items: [key], total: 1, pages: 1 })
+      const wrapper = await mountView()
+
+      await getButtonByText(wrapper, 'keys.importToMagpie').trigger('click')
+
+      expect(window.open).toHaveBeenCalledOnce()
+      const [target, windowName] = vi.mocked(window.open).mock.calls[0]
+      const url = new URL(String(target))
+      expect(windowName).toBe('_self')
+      expect(`${url.origin}${url.pathname}`).toBe('https://usemagpie.ai/import')
+      expect(url.search).toBe('')
+      expect(Object.fromEntries(new URLSearchParams(url.hash.slice(1)))).toEqual({
+        name: 'sub2api', key: key.key, anthropic: window.location.origin,
+      })
+      expectNoKeyChanges()
+      wrapper.unmount()
+    })
+
+    it.each([
+      { platform: 'openai', app: 'codex', endpoint: 'https://gateway.example.test/proxy' },
+      { platform: 'grok', app: 'grokbuild', endpoint: 'https://gateway.example.test/proxy/v1' },
+    ] as const)('preserves the CC Switch protocol and $app client for $platform keys', async ({ platform, app, endpoint }) => {
+      const key = mockGroupedKey(platform)
+      getPublicSettings.mockResolvedValue({
+        api_base_url: 'https://gateway.example.test/proxy/', site_name: '  My Gateway  ',
+      })
+      const wrapper = await mountView()
+
+      await getButtonByText(wrapper, 'keys.importToCcSwitch').trigger('click')
+      if (platform === 'openai') {
+        await getButtonByText(wrapper, 'keys.ccsClientSelect.codexHttp').trigger('click')
+      }
+
+      expect(window.open).toHaveBeenCalledOnce()
+      const [target, windowName] = vi.mocked(window.open).mock.calls[0]
+      const url = new URL(String(target))
+      expect(windowName).toBe('_self')
+      expect(url.protocol).toBe('ccswitch:')
+      expect(url.hostname).toBe('v1')
+      expect(url.pathname).toBe('/import')
+      expect(url.searchParams.get('resource')).toBe('provider')
+      expect(url.searchParams.get('app')).toBe(app)
+      expect(url.searchParams.get('endpoint')).toBe(endpoint)
+      expect(url.searchParams.get('apiKey')).toBe(key.key)
+      expect(url.searchParams.get('name')).toBe('My Gateway')
+      expect(url.hash).toBe('')
+      expectNoKeyChanges()
+      wrapper.unmount()
+    })
+  })
+
+  it.each([
+    { platform: 'openai', choice: 'codexHttp', app: 'codex', webSocket: false },
+    { platform: 'openai', choice: 'codexWebSocket', app: 'codex', webSocket: true },
+    { platform: 'antigravity', choice: 'geminiCli', app: 'gemini', webSocket: undefined },
+  ])('imports a $platform key to CC Switch after choosing $choice', async ({ platform, choice, app, webSocket }) => {
+    listKeys.mockResolvedValueOnce({
+      items: [{ ...createApiKey(), group_id: 1, group: { id: 1, name: 'Test group', platform } }],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      pages: 1,
+    })
+    const wrapper = await mountView()
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+
+    try {
+      const importButton = getButtonByText(wrapper, 'keys.importToCcSwitch')
+      await importButton.trigger('click')
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+      await wrapper.get('[data-test="close-dialog"]').trigger('click')
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+      expect(open).not.toHaveBeenCalled()
+
+      await importButton.trigger('click')
+      await getButtonByText(wrapper, `keys.ccsClientSelect.${choice}`).trigger('click')
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+      expect(open).toHaveBeenCalledTimes(1)
+      expect(open).toHaveBeenCalledWith(expect.stringMatching(/^ccswitch:\/\/v1\/import\?/), '_self')
+      const params = new URL(open.mock.calls[0][0] as string).searchParams
+      expect(params.get('app')).toBe(app)
+
+      if (webSocket === undefined) {
+        expect(params.get('endpoint')).toBe(`${window.location.origin}/antigravity`)
+        expect(params.has('config')).toBe(false)
+      } else {
+        const { config } = JSON.parse(atob(params.get('config') || '')) as { config: string }
+        const [, provider] = config.split('[model_providers.sub2api]\n')
+        expect(provider).toContain(`\nsupports_websockets = ${webSocket}\n`)
+        expect(provider).toContain(`base_url = "${window.location.origin}"`)
+        expect(provider).toContain('experimental_bearer_token = "sk-test-key"')
+      }
+    } finally {
+      open.mockRestore()
+      wrapper.unmount()
+    }
+  })
+
+  it.each([
+    { platform: 'openai', choice: 'codexHttp', app: 'codex', webSocket: false },
+    { platform: 'openai', choice: 'codexWebSocket', app: 'codex', webSocket: true },
+    { platform: 'antigravity', choice: 'geminiCli', app: 'gemini', webSocket: undefined },
+  ])('imports a $platform key to CC Switch after choosing $choice', async ({ platform, choice, app, webSocket }) => {
+    listKeys.mockResolvedValueOnce({
+      items: [{ ...createApiKey(), group_id: 1, group: { id: 1, name: 'Test group', platform } }],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      pages: 1,
+    })
+    const wrapper = await mountView()
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+
+    try {
+      const importButton = getButtonByText(wrapper, 'keys.importToCcSwitch')
+      await importButton.trigger('click')
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(true)
+      await wrapper.get('[data-test="close-dialog"]').trigger('click')
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+      expect(open).not.toHaveBeenCalled()
+
+      await importButton.trigger('click')
+      await getButtonByText(wrapper, `keys.ccsClientSelect.${choice}`).trigger('click')
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+      expect(open).toHaveBeenCalledTimes(1)
+      expect(open).toHaveBeenCalledWith(expect.stringMatching(/^ccswitch:\/\/v1\/import\?/), '_self')
+      const params = new URL(open.mock.calls[0][0] as string).searchParams
+      expect(params.get('app')).toBe(app)
+
+      if (webSocket === undefined) {
+        expect(params.get('endpoint')).toBe(`${window.location.origin}/antigravity`)
+        expect(params.has('config')).toBe(false)
+      } else {
+        const { config } = JSON.parse(atob(params.get('config') || '')) as { config: string }
+        const [, provider] = config.split('[model_providers.sub2api]\n')
+        expect(provider).toContain(`\nsupports_websockets = ${webSocket}\n`)
+        expect(provider).toContain(`base_url = "${window.location.origin}"`)
+        expect(provider).toContain('experimental_bearer_token = "sk-test-key"')
+      }
+    } finally {
+      open.mockRestore()
+      wrapper.unmount()
+    }
   })
 
   it.each([
@@ -652,6 +875,50 @@ describe('user KeysView column settings', () => {
       await getButtonByText(wrapper, 'common.edit').trigger('click')
       expect(wrapper.find('[data-tour="key-form-provider"]').exists()).toBe(false)
       expect(optionIds(wrapper)).toHaveLength(12)
+    })
+  })
+
+  describe('usage stats loading', () => {
+    it('renders the key list without waiting for slow usage stats', async () => {
+      let resolveUsage!: (value: { stats: Record<string, unknown> }) => void
+      getDashboardApiKeysUsage.mockReturnValue(new Promise((resolve) => { resolveUsage = resolve }))
+      const wrapper = await mountView()
+
+      const table = wrapper.findComponent({ name: 'DataTable' })
+      expect(table.props('loading')).toBe(false)
+      expect(table.props('data')).toHaveLength(1)
+      expect(wrapper.find('[data-test="usage-pending"]').exists()).toBe(true)
+
+      resolveUsage({
+        stats: { 1: { api_key_id: 1, today_actual_cost: 0.5, total_actual_cost: 12.25 } },
+      })
+      await flushPromises()
+      expect(wrapper.find('[data-test="usage-pending"]').exists()).toBe(false)
+      expect(wrapper.get('[data-test="usage"]').text()).toContain('$12.2500')
+    })
+
+    it('stops showing usage placeholders when the usage request fails', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+      getDashboardApiKeysUsage.mockRejectedValue(new Error('timeout'))
+      const wrapper = await mountView()
+
+      expect(wrapper.find('[data-test="usage-pending"]').exists()).toBe(false)
+      const usage = () => wrapper.get('[data-test="usage"]').text()
+      expect(usage()).not.toContain('$')
+      expect(usage()).toContain('—')
+
+      getDashboardApiKeysUsage.mockResolvedValueOnce({
+        stats: { 1: { api_key_id: 1, today_actual_cost: 0, total_actual_cost: 12 } },
+      })
+      await wrapper.get('button[title="Refresh"]').trigger('click')
+      await flushPromises()
+      expect(usage()).toContain('$0.0000')
+      expect(usage()).toContain('$12.0000')
+
+      await wrapper.get('button[title="Refresh"]').trigger('click')
+      await flushPromises()
+      expect(usage()).not.toContain('$')
+      consoleError.mockRestore()
     })
   })
 })

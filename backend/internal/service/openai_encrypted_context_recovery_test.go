@@ -54,8 +54,9 @@ func TestOpenAIEncryptedContextStreamSignalsOnlyBeforeOutput(t *testing.T) {
 				signal, ok := asOpenAIEncryptedContextRecoverySignal(err)
 				require.True(t, ok, "expected recovery signal: %v", err)
 				require.JSONEq(t, payload, string(signal.payload), "the original error code must survive recovery handoff")
-				require.False(t, c.Writer.Written())
-				require.Empty(t, rec.Body.String())
+				require.True(t, c.Writer.Written(), "the forwarded keepalive event is visible to the client")
+				require.Contains(t, rec.Body.String(), `"type":"keepalive"`)
+				require.NotContains(t, rec.Body.String(), encryptedContextTestMessage)
 			})
 		}
 	}

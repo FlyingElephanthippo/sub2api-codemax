@@ -7,7 +7,7 @@ import (
 )
 
 // 重构前各处手写的平台列表，作为平台清单派生结果的等价基准；重构后新登记的平台
-// （Command Code、Cline 和私有生图渠道）按登记顺序补入。
+// （Command Code、Cline、私有生图渠道和 Ollama Cloud）按登记顺序补入。
 var (
 	legacyDisplayOrder = []string{
 		PlatformAnthropic, PlatformOpenAI, PlatformGemini, PlatformAntigravity, PlatformGrok,
@@ -15,6 +15,7 @@ var (
 		PlatformCommandCode,
 		PlatformCline,
 		PlatformAggregateW, PlatformJimengIntl,
+		PlatformOllamaCloud,
 	}
 	legacyCompositePrecedence = []string{
 		PlatformAnthropic, PlatformGemini, PlatformOpenAI, PlatformAntigravity, PlatformGrok,
@@ -22,12 +23,14 @@ var (
 		PlatformCommandCode,
 		PlatformCline,
 		PlatformAggregateW, PlatformJimengIntl,
+		PlatformOllamaCloud,
 	}
 	legacyOpenAIGateway = []string{
 		PlatformOpenAI, PlatformGrok, PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax, PlatformOpenCodeGo,
 		PlatformCommandCode,
 		PlatformCline,
 		PlatformAggregateW, PlatformJimengIntl,
+		PlatformOllamaCloud,
 	}
 	legacyCNProviders    = []string{PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax}
 	legacyLiteLLMByPlatf = map[string]string{
@@ -36,6 +39,7 @@ var (
 		PlatformZhipu: "zhipu", PlatformDeepseek: "deepseek", PlatformMiniMax: "minimax",
 		PlatformOpenCodeGo: "opencode-go", PlatformTypeSafe: "typesafe", PlatformCommandCode: "", PlatformCline: "",
 		PlatformAggregateW: "", PlatformJimengIntl: "",
+		PlatformOllamaCloud: "",
 	}
 )
 

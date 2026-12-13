@@ -25,9 +25,9 @@ const (
 )
 
 var (
-	ErrImageGenerationDisabled = infraerrors.New(http.StatusNotFound, "IMAGE_GENERATION_DISABLED", "image generation is not enabled")
-	ErrImageEstimateInvalid    = infraerrors.New(http.StatusBadRequest, "IMAGE_GENERATION_ESTIMATE_INVALID", "invalid image generation estimate request")
-	ErrImageEstimateGroupUnset = infraerrors.New(http.StatusBadRequest, "IMAGE_GENERATION_GROUP_REQUIRED", "the selected API key has no group to price against")
+	ErrImageGenerationDisabled    = infraerrors.New(http.StatusNotFound, "IMAGE_GENERATION_DISABLED", "image generation is not enabled")
+	ErrImageEstimateInvalid       = infraerrors.New(http.StatusBadRequest, "IMAGE_GENERATION_ESTIMATE_INVALID", "invalid image generation estimate request")
+	ErrImageEstimateGroupUnset    = infraerrors.New(http.StatusBadRequest, "IMAGE_GENERATION_GROUP_REQUIRED", "the selected API key has no group to price against")
 	ErrImageGenerationKeyNotOwned = infraerrors.New(http.StatusForbidden, "IMAGE_GENERATION_KEY_NOT_OWNED", "api key does not belong to this user")
 )
 

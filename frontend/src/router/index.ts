@@ -246,7 +246,7 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/user/VideoGenView.vue'),
     meta: {
       requiresAuth: true,
-      requiresAdmin: true,
+      requiresAdmin: false,
       title: 'Video Generation',
       titleKey: 'videoGen.title',
       descriptionKey: 'videoGen.description'
@@ -298,6 +298,29 @@ const routes: RouteRecordRaw[] = [
       title: 'Available Channels',
       titleKey: 'availableChannels.title',
       descriptionKey: 'availableChannels.description'
+    }
+  },
+  {
+    path: '/settings/mcp',
+    name: 'MCP',
+    component: () => import('@/views/user/MCPView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'MCP Connection',
+      titleKey: 'mcp.title',
+      descriptionKey: 'mcp.description'
+    }
+  },
+  {
+    path: '/oauth/mcp/authorize',
+    name: 'MCPOAuthAuthorize',
+    component: () => import('@/views/auth/MCPOAuthAuthorizeView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: false,
+      title: 'Authorize MCP Application',
+      titleKey: 'mcp.consentTitle'
     }
   },
   {
@@ -439,6 +462,18 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/manage',
+    name: 'AdminUpstreamMonitor',
+    component: () => import('@/views/admin/UpstreamMonitorView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Upstream Monitor',
+      titleKey: 'admin.upstreamMonitor.title',
+      descriptionKey: 'admin.upstreamMonitor.description'
+    }
+  },
+  {
     path: '/admin/ops',
     name: 'AdminOps',
     component: () => import('@/views/admin/ops/OpsDashboard.vue'),
@@ -460,6 +495,18 @@ const routes: RouteRecordRaw[] = [
       title: 'Audit Logs',
       titleKey: 'admin.audit.title',
       descriptionKey: 'admin.audit.description'
+    }
+  },
+  {
+    path: '/admin/ip-grants',
+    name: 'AdminDomesticIPGrants',
+    component: () => import('@/views/admin/DomesticIPGrantsView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'IP access',
+      titleKey: 'adminDomesticIp.title',
+      descriptionKey: 'adminDomesticIp.description'
     }
   },
   {

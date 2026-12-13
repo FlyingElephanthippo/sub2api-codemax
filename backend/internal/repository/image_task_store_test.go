@@ -32,6 +32,29 @@ func TestImageTaskStoreRoundTripAndTTL(t *testing.T) {
 	require.Equal(t, 24*time.Hour, mr.TTL(imageTaskKey(task.ID)))
 }
 
+func TestImageTaskStoreListLimitsNewestFirst(t *testing.T) {
+	mr := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	t.Cleanup(func() { _ = rdb.Close() })
+	store := NewImageTaskStore(rdb)
+	owner := service.ImageTaskOwner{UserID: 7, APIKeyID: 9}
+	ctx := t.Context()
+	for _, task := range []*service.ImageTaskRecord{
+		{ID: "middle", UserID: 7, APIKeyID: 9, CreatedAt: 200},
+		{ID: "latest", UserID: 7, APIKeyID: 9, CreatedAt: 300},
+		{ID: "earliest", UserID: 7, APIKeyID: 9, CreatedAt: 100},
+		{ID: "other-key", UserID: 7, APIKeyID: 10, CreatedAt: 400},
+	} {
+		require.NoError(t, store.Save(ctx, task, time.Hour))
+	}
+
+	tasks, err := store.List(ctx, owner, 2)
+	require.NoError(t, err)
+	require.Len(t, tasks, 2)
+	require.Equal(t, "latest", tasks[0].ID)
+	require.Equal(t, "middle", tasks[1].ID)
+}
+
 func TestImageTaskStoreMissing(t *testing.T) {
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})

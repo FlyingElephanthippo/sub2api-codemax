@@ -14,7 +14,11 @@ func commitEncryptedFailureKeepalive(t *testing.T, c *gin.Context, compact bool)
 	t.Helper()
 	if compact {
 		MarkOpenAICompactClientStream(c)
-		keepalive := &openAICompactSSEKeepalive{writer: c.Writer, stop: make(chan struct{})}
+		keepalive := &openAICompactSSEKeepalive{
+			writer:     c.Writer,
+			accounting: openAICompactSSEKeepaliveAccountingFor(c),
+			stop:       make(chan struct{}),
+		}
 		c.Set(openAICompactSSEKeepaliveKey, keepalive)
 		c.Writer = &openAICompactKeepaliveWriter{ResponseWriter: c.Writer, k: keepalive}
 		require.True(t, keepalive.beat())

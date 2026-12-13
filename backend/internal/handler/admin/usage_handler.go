@@ -25,6 +25,7 @@ type UsageHandler struct {
 	apiKeyService  *service.APIKeyService
 	adminService   service.AdminService
 	cleanupService *service.UsageCleanupService
+	upstreamCache  *snapshotCache
 }
 
 // NewUsageHandler creates a new admin usage handler
@@ -39,6 +40,7 @@ func NewUsageHandler(
 		apiKeyService:  apiKeyService,
 		adminService:   adminService,
 		cleanupService: cleanupService,
+		upstreamCache:  newSnapshotCache(30 * time.Second),
 	}
 }
 
@@ -213,11 +215,7 @@ func (h *UsageHandler) List(c *gin.Context) {
 		return
 	}
 
-	out := make([]dto.AdminUsageLog, 0, len(records))
-	for i := range records {
-		out = append(out, *dto.UsageLogFromServiceAdmin(&records[i]))
-	}
-	response.Paginated(c, out, result.Total, page, pageSize)
+	response.Paginated(c, adminUsageLogResponses(c, records), result.Total, page, pageSize)
 }
 
 // Stats handles getting usage statistics with filters
@@ -386,6 +384,20 @@ func (h *UsageHandler) Stats(c *gin.Context) {
 	}
 
 	response.Success(c, stats)
+}
+
+// Upstreams returns passive, per-account metrics for the authenticated admin panel.
+func (h *UsageHandler) Upstreams(c *gin.Context) {
+	window := c.DefaultQuery("window", "24h")
+	c.Header("Cache-Control", "private, no-store")
+	entry, _, err := h.upstreamCache.GetOrLoad(window, func() (any, error) {
+		return h.usageService.GetUpstreamMonitor(c.Request.Context(), window)
+	})
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, entry.Payload)
 }
 
 // SearchUsers handles searching users by email keyword

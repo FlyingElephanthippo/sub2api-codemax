@@ -419,10 +419,19 @@ func TestNewConfiguredCodexModelDescriptorUsesProviderMetadataAndSafeFallback(t 
 	require.Equal(t, "company-coding-model", custom.DisplayName)
 	require.Equal(t, int64(272_000), custom.ContextWindow)
 	require.NotNil(t, custom.DefaultReasoningLevel)
-	require.Equal(t, "none", *custom.DefaultReasoningLevel)
-	require.Equal(t, []configuredCodexReasoningLevel{
-		{Effort: "none", Description: configuredCodexReasoningLevelDescription("none")},
-	}, custom.SupportedReasoningLevels)
+	require.Equal(t, "medium", *custom.DefaultReasoningLevel)
+	require.Equal(t, configuredCodexUnknownGPTReasoningLevels(), custom.SupportedReasoningLevels)
+	for _, modelID := range []string{
+		"vendor/company-coding-model",
+		"openai/company-coding-model",
+		"anthropic/company-coding-model",
+	} {
+		t.Run(modelID, func(t *testing.T) {
+			descriptor := newConfiguredCodexModelDescriptor(modelID)
+			require.Equal(t, "medium", *descriptor.DefaultReasoningLevel)
+			require.Equal(t, []string{"low", "medium", "high", "xhigh", "max", "ultra"}, effortsFromConfiguredCodexLevels(descriptor.SupportedReasoningLevels))
+		})
+	}
 	require.False(t, custom.SupportsParallelToolCalls)
 	require.NotEmpty(t, custom.ModelMessages.InstructionsTemplate)
 	require.Equal(t, "auto", custom.DefaultReasoningSummary)
@@ -456,21 +465,58 @@ func effortsFromConfiguredCodexLevels(levels []configuredCodexReasoningLevel) []
 	return efforts
 }
 
-// Scenario: 无推理模型可直接选中。
-func TestBuildCodexModelsManifestUsesSingleNoneReasoningChoiceForCustomModel(t *testing.T) {
+// Scenario: unknown custom aliases receive selectable reasoning choices.
+func TestBuildCodexModelsManifestUsesFullReasoningChoicesForUnknownCustomAliases(t *testing.T) {
 	t.Parallel()
 
-	body, err := BuildCodexModelsManifest([]string{"company-coding-model"})
+	modelIDs := []string{
+		"company-coding-model",
+		"vendor/company-coding-model",
+		"openai/company-coding-model",
+		"anthropic/company-coding-model",
+		"customer-model-alias",
+	}
+	wantLevels := configuredCodexUnknownGPTReasoningLevels()
+	body, err := BuildCodexModelsManifest(modelIDs)
 	require.NoError(t, err)
 	models := decodeCodexManifestModels(t, body)
-	require.Len(t, models, 1)
-	require.Equal(t, "none", models[0]["default_reasoning_level"])
-	levels, ok := models[0]["supported_reasoning_levels"].([]any)
-	require.True(t, ok)
-	require.Len(t, levels, 1)
-	firstLevel, ok := levels[0].(map[string]any)
-	require.True(t, ok)
-	require.Equal(t, "none", firstLevel["effort"])
+	require.Len(t, models, len(modelIDs))
+	for index, model := range models {
+		require.Equal(t, modelIDs[index], model["slug"])
+		require.Equal(t, "medium", model["default_reasoning_level"])
+		require.Equal(t, []string{"low", "medium", "high", "xhigh", "max", "ultra"}, effortsFromManifestModel(t, model))
+		require.Equal(t, wantLevels, configuredCodexReasoningLevelsFromManifest(t, model))
+	}
+}
+
+func TestBuildCodexModelsManifestUsesFullReasoningChoicesForUnknownGPTModels(t *testing.T) {
+	t.Parallel()
+
+	modelIDs := []string{
+		"gpt-6.2-sol",
+		"gpt-6.2-astra",
+		"gpt-6.1-terra",
+		"gpt-6.3-astra",
+		"gpt-reserve",
+		"gpt-7",
+		"openai/gpt-7-custom",
+		"gpt-foo",
+	}
+	reference, err := BuildCodexModelsManifest([]string{"gpt-6.1-sol"})
+	require.NoError(t, err)
+	wantLevels := configuredCodexReasoningLevelsFromManifest(t, decodeCodexManifestModels(t, reference)[0])
+
+	body, err := BuildCodexModelsManifest(modelIDs)
+	require.NoError(t, err)
+	models := decodeCodexManifestModels(t, body)
+	require.Len(t, models, len(modelIDs))
+
+	for index, model := range models {
+		require.Equal(t, modelIDs[index], model["slug"])
+		require.Equal(t, "medium", model["default_reasoning_level"])
+		require.Equal(t, []string{"low", "medium", "high", "xhigh", "max", "ultra"}, effortsFromManifestModel(t, model))
+		require.Equal(t, wantLevels, configuredCodexReasoningLevelsFromManifest(t, model))
+	}
 }
 
 // Scenario: 已知推理模型保留真实档位。
@@ -488,6 +534,48 @@ func TestBuildCodexModelsManifestKeepsKnownReasoningChoices(t *testing.T) {
 	firstLevel, ok := levels[0].(map[string]any)
 	require.True(t, ok)
 	require.NotEqual(t, "none", firstLevel["effort"])
+}
+
+func TestBuildCodexModelsManifestPreservesKnownGPTReasoningChoices(t *testing.T) {
+	for _, tc := range []struct {
+		model        string
+		defaultLevel string
+		efforts      []string
+	}{
+		{"gpt-5.5", "medium", []string{"low", "medium", "high", "xhigh"}},
+		{"gpt-6-sol", "medium", []string{"low", "medium", "high", "xhigh", "max"}},
+		{"gpt-6.1-sol", "low", []string{"low", "medium", "high", "xhigh", "max", "ultra"}},
+		{"gpt-4", "none", []string{"none"}},
+		{"gpt-4o", "none", []string{"none"}},
+		{"gpt-oss-120b", "none", []string{"none"}},
+	} {
+		t.Run(tc.model, func(t *testing.T) {
+			body, err := BuildCodexModelsManifest([]string{tc.model})
+			require.NoError(t, err)
+			models := decodeCodexManifestModels(t, body)
+			require.Len(t, models, 1)
+			require.Equal(t, tc.defaultLevel, models[0]["default_reasoning_level"])
+			require.Equal(t, tc.efforts, effortsFromManifestModel(t, models[0]))
+		})
+	}
+}
+
+func configuredCodexReasoningLevelsFromManifest(t *testing.T, model map[string]any) []configuredCodexReasoningLevel {
+	t.Helper()
+
+	rawLevels, ok := model["supported_reasoning_levels"].([]any)
+	require.True(t, ok)
+	levels := make([]configuredCodexReasoningLevel, 0, len(rawLevels))
+	for _, rawLevel := range rawLevels {
+		level, ok := rawLevel.(map[string]any)
+		require.True(t, ok)
+		effort, ok := level["effort"].(string)
+		require.True(t, ok)
+		description, ok := level["description"].(string)
+		require.True(t, ok)
+		levels = append(levels, configuredCodexReasoningLevel{Effort: effort, Description: description})
+	}
+	return levels
 }
 
 // Scenario: 支持 Fast 的 GPT 型号在目录中声明 priority service tier。
@@ -816,6 +904,9 @@ func TestBuildCodexModelsManifestForGroupUsesDeepSeekVisionCapabilities(t *testi
 		return account
 	}
 
+	customResponses := newAccount(1, PlatformCommandCode, "deepseek-v4.1-flash", nil)
+	customResponses.Credentials["api_base_urls"] = map[string]any{APIProtocolResponses: "https://example.test/v1"}
+
 	tests := []struct {
 		name       string
 		platform   string
@@ -835,6 +926,36 @@ func TestBuildCodexModelsManifestForGroupUsesDeepSeekVisionCapabilities(t *testi
 		{
 			name: "Composite DeepSeek alias", platform: PlatformComposite,
 			accounts:   []Account{newAccount(1, PlatformDeepseek, visionModel, nil)},
+			modalities: []any{"text", "image"},
+		},
+		{
+			name: "Command Code bare ID", platform: PlatformCommandCode,
+			accounts:   []Account{newAccount(1, PlatformCommandCode, "deepseek-v4.1-flash", nil)},
+			modalities: []any{"text", "image"},
+		},
+		{
+			name: "Composite Command Code mapping", platform: PlatformComposite,
+			accounts:   []Account{newAccount(1, PlatformCommandCode, "deepseek/deepseek-v4.1-flash", nil)},
+			modalities: []any{"text", "image"},
+		},
+		{
+			name: "Command Code with a custom Responses endpoint", platform: PlatformCommandCode,
+			accounts:   []Account{customResponses},
+			modalities: []any{"text"},
+		},
+		{
+			name: "Command Code text-only override", platform: PlatformCommandCode,
+			accounts:   []Account{newAccount(1, PlatformCommandCode, "deepseek/deepseek-v4.1-flash", []string{"text"})},
+			modalities: []any{"text"},
+		},
+		{
+			name: "Command Code unknown model", platform: PlatformCommandCode,
+			accounts:   []Account{newAccount(1, PlatformCommandCode, "unknown-model", nil)},
+			modalities: []any{"text"},
+		},
+		{
+			name: "Command Code explicit vision metadata", platform: PlatformCommandCode,
+			accounts:   []Account{newAccount(1, PlatformCommandCode, "other-model", []string{"text", "image"})},
 			modalities: []any{"text", "image"},
 		},
 		{
@@ -866,6 +987,83 @@ func TestBuildCodexModelsManifestForGroupUsesDeepSeekVisionCapabilities(t *testi
 			}}}
 			body, err := svc.BuildCodexModelsManifestForGroup(context.Background(),
 				&Group{ID: groupID, Platform: tt.platform}, "", []string{"vision-alias"})
+			require.NoError(t, err)
+			models := decodeCodexManifestModels(t, body)
+			require.Len(t, models, 1)
+			require.Equal(t, tt.modalities, models[0]["input_modalities"])
+		})
+	}
+}
+
+func TestBuildCodexModelsManifestForGroupUsesDeclaredImageInputModels(t *testing.T) {
+	t.Parallel()
+
+	const model = "deepseek-v4.1-flash"
+	newAccount := func(id int64, declared []any, syncedModalities []string) Account {
+		account := Account{
+			ID: id, Platform: PlatformOpenAI, Type: AccountTypeAPIKey,
+			Credentials: map[string]any{
+				"base_url":      "http://vllm.internal:8000",
+				"model_mapping": map[string]any{model: model},
+			},
+		}
+		if declared != nil {
+			account.Extra = map[string]any{ImageInputModelsExtraKey: declared}
+		}
+		if syncedModalities != nil {
+			account.SetUpstreamModelMetadataSnapshot(UpstreamModelMetadataSnapshot{Models: map[string]UpstreamModelMetadata{
+				model: {ID: model, InputModalities: syncedModalities},
+			}})
+		}
+		return account
+	}
+
+	tests := []struct {
+		name       string
+		accounts   []Account
+		modalities []any
+	}{
+		{
+			name:       "undeclared self-hosted model",
+			accounts:   []Account{newAccount(1, nil, nil)},
+			modalities: []any{"text"},
+		},
+		{
+			name:       "declared self-hosted model",
+			accounts:   []Account{newAccount(1, []any{model}, nil)},
+			modalities: []any{"text", "image"},
+		},
+		{
+			name:       "declaration ignores case",
+			accounts:   []Account{newAccount(1, []any{"DeepSeek-V4.1-Flash"}, nil)},
+			modalities: []any{"text", "image"},
+		},
+		{
+			name:       "declaration overrides synced text-only metadata",
+			accounts:   []Account{newAccount(1, []any{model}, []string{"text"})},
+			modalities: []any{"text", "image"},
+		},
+		{
+			name:       "another model declared",
+			accounts:   []Account{newAccount(1, []any{"qwen3-vl"}, nil)},
+			modalities: []any{"text"},
+		},
+		{
+			name:       "an undeclared account in the pool keeps text only",
+			accounts:   []Account{newAccount(1, []any{model}, nil), newAccount(2, nil, nil)},
+			modalities: []any{"text"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			const groupID int64 = 791
+			svc := &GatewayService{accountRepo: codexModelsVisibilityAccountRepo{byGroup: map[int64][]Account{
+				groupID: tt.accounts,
+			}}}
+			body, err := svc.BuildCodexModelsManifestForGroup(context.Background(),
+				&Group{ID: groupID, Platform: PlatformOpenAI}, "", []string{model})
 			require.NoError(t, err)
 			models := decodeCodexManifestModels(t, body)
 			require.Len(t, models, 1)
@@ -1128,7 +1326,9 @@ func TestBuildCodexModelsManifestForGroupLoadsAccountsOnce(t *testing.T) {
 	require.Contains(t, repo.platforms, PlatformGrok)
 	require.Contains(t, repo.platforms, PlatformDeepseek)
 	require.Contains(t, repo.platforms, PlatformMiniMax)
+	require.Contains(t, repo.platforms, PlatformOllamaCloud)
 	require.Contains(t, repo.platforms, PlatformOpenCodeGo)
+	require.Contains(t, repo.platforms, PlatformCommandCode)
 	require.NotContains(t, repo.platforms, PlatformComposite)
 }
 
@@ -1277,10 +1477,13 @@ func TestBuildGroupConfiguredCodexModelsManifestUsesAdministratorConfiguration(t
 	require.EqualValues(t, 1_000_000, models[0]["context_window"])
 	require.Equal(t, codexModelsManifestBodyETag(manifest.Body), manifest.ETag)
 
+	// Generated manifests carry a weak ETag; the strong form of the same tag
+	// must still revalidate.
+	require.True(t, strings.HasPrefix(manifest.ETag, "W/"))
 	notModified, configured, err := svc.BuildGroupConfiguredCodexModelsManifest(
 		context.Background(),
 		group,
-		"W/"+manifest.ETag,
+		strings.TrimPrefix(manifest.ETag, "W/"),
 	)
 	require.NoError(t, err)
 	require.True(t, configured)
@@ -3795,6 +3998,33 @@ func TestGPT6SolLunaCatalogKeepsAuthoritativeCapabilities(t *testing.T) {
 	}
 }
 
+func TestConfiguredGPTCatalogPreservesExplicitUpstreamReasoning(t *testing.T) {
+	for _, model := range []string{"gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6.3-astra", "gpt-reserve"} {
+		t.Run(model, func(t *testing.T) {
+			manifest := &OpenAIModelsResponse{Body: []byte(`{"models":[{"slug":"` + model + `","supported_reasoning_levels":[{"effort":"high","description":"Upstream high"}],"default_reasoning_level":"high"}]}`)}
+			account := newCodexModelsAPIKeyTestAccount("https://api.openai.com/v1")
+			require.NoError(t, (&OpenAIGatewayService{}).CompleteAPIKeyCodexModelsManifestForClient(manifest, account))
+			models := decodeCodexManifestModels(t, manifest.Body)
+			require.Len(t, models, 1)
+			require.Equal(t, "high", models[0]["default_reasoning_level"])
+			require.Equal(t, []configuredCodexReasoningLevel{{Effort: "high", Description: "Upstream high"}}, configuredCodexReasoningLevelsFromManifest(t, models[0]))
+
+			reasoning := true
+			syncedAccount := Account{ID: 10, Platform: PlatformOpenAI, Type: AccountTypeOAuth}
+			syncedAccount.SetUpstreamModelMetadataSnapshot(UpstreamModelMetadataSnapshot{Models: map[string]UpstreamModelMetadata{
+				model: {ID: model, Reasoning: &reasoning, DefaultReasoningLevel: "high", SupportedReasoningLevels: []string{"high"}},
+			}})
+			gateway := &GatewayService{accountRepo: codexModelsVisibilityAccountRepo{byGroup: map[int64][]Account{1: {syncedAccount}}}}
+			body, err := gateway.BuildCodexModelsManifestForGroup(context.Background(), &Group{ID: 1, Platform: PlatformOpenAI}, "", []string{model})
+			require.NoError(t, err)
+			models = decodeCodexManifestModels(t, body)
+			require.Len(t, models, 1)
+			require.Equal(t, "high", models[0]["default_reasoning_level"])
+			require.Equal(t, []string{"high"}, effortsFromManifestModel(t, models[0]))
+		})
+	}
+}
+
 func TestGPT61SolOfflineCodexCatalog(t *testing.T) {
 	body, err := BuildCodexModelsManifest([]string{"gpt-6.1-sol"})
 	require.NoError(t, err)
@@ -3879,5 +4109,32 @@ func TestGPT61SolAPIKeyCatalogContextWindow(t *testing.T) {
 			require.Len(t, models, 1)
 			require.EqualValues(t, tc.want, models[0]["context_window"])
 		})
+	}
+}
+
+func TestBuildCodexModelsManifestKimiK31Reasoning(t *testing.T) {
+	models := []string{"k3.1-pro", "k3.1-pro-highspeed", "kimi/K3.1-PRO", "k3", "k3.1", "k3.1-pro-preview", "custom-alias"}
+	body, err := BuildCodexModelsManifest(models)
+	require.NoError(t, err)
+	var manifest struct {
+		Models []configuredCodexModelDescriptor `json:"models"`
+	}
+	require.NoError(t, json.Unmarshal(body, &manifest))
+	require.Len(t, manifest.Models, len(models))
+	for i, model := range manifest.Models {
+		require.Equal(t, models[i], model.Slug)
+		require.NotNil(t, model.DefaultReasoningLevel)
+		if i < 3 {
+			require.Equal(t, "high", *model.DefaultReasoningLevel)
+			require.Equal(t, []string{"low", "high", "max"}, effortsFromConfiguredCodexLevels(model.SupportedReasoningLevels))
+		} else if model.Slug == "k3" {
+			require.Equal(t, "none", *model.DefaultReasoningLevel)
+			require.Equal(t, []string{"none"}, effortsFromConfiguredCodexLevels(model.SupportedReasoningLevels))
+		} else {
+			require.Equal(t, "medium", *model.DefaultReasoningLevel)
+			require.Equal(t, []string{"low", "medium", "high", "xhigh", "max", "ultra"}, effortsFromConfiguredCodexLevels(model.SupportedReasoningLevels))
+		}
+		require.Equal(t, int64(configuredCodexFallbackContext), model.ContextWindow)
+		require.Equal(t, []string{"text"}, model.InputModalities)
 	}
 }

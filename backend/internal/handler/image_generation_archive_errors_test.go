@@ -90,7 +90,9 @@ func TestImageGenerationArchiveClassifiesInvalidAndInterruptedUploads(t *testing
 		},
 		{
 			name: "malformed part header",
-			body: func() io.Reader { return bytes.NewBufferString("--test-boundary\r\nmalformed header\r\n\r\nbody\r\n--test-boundary--\r\n") },
+			body: func() io.Reader {
+				return bytes.NewBufferString("--test-boundary\r\nmalformed header\r\n\r\nbody\r\n--test-boundary--\r\n")
+			},
 			contentType: "multipart/form-data; boundary=test-boundary", wantReason: "IMAGE_GENERATION_HISTORY_UPLOAD_INVALID",
 		},
 		{
@@ -156,7 +158,9 @@ func TestImageGenerationArchiveClassifiesKeyAndRequiredMetadata(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			archiveErrorTestRouter(t, repository).ServeHTTP(recorder, req)
 			require.Equal(t, http.StatusBadRequest, recorder.Code, recorder.Body.String())
-			var response struct { Reason string `json:"reason"` }
+			var response struct {
+				Reason string `json:"reason"`
+			}
 			require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
 			require.Equal(t, tc.reason, response.Reason)
 			require.Nil(t, repository.saved)
@@ -171,13 +175,15 @@ func TestImageGenerationArchiveRejectsOversizedFileWith413(t *testing.T) {
 	// Multipart parsing already established the file length; no need to allocate a 32 MiB fixture.
 	req.MultipartForm = &multipart.Form{
 		Value: url.Values{"model": {"gpt-image-2.0"}, "provider": {"openai-responses"}},
-		File: map[string][]*multipart.FileHeader{"file": {{Filename: "generated.png", Size: maxImageGenerationArchiveBytes + 1}}},
+		File:  map[string][]*multipart.FileHeader{"file": {{Filename: "generated.png", Size: maxImageGenerationArchiveBytes + 1}}},
 	}
 	req.PostForm = req.MultipartForm.Value
 	recorder := httptest.NewRecorder()
 	archiveErrorTestRouter(t, repository).ServeHTTP(recorder, req)
 	require.Equal(t, http.StatusRequestEntityTooLarge, recorder.Code, recorder.Body.String())
-	var response struct { Reason string `json:"reason"` }
+	var response struct {
+		Reason string `json:"reason"`
+	}
 	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
 	require.Equal(t, "IMAGE_GENERATION_HISTORY_TOO_LARGE", response.Reason)
 	require.Nil(t, repository.saved)
