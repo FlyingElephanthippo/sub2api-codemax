@@ -3,8 +3,10 @@ export default {
       mediaProvider: {
         title: 'Media provider',
         grok: 'Grok (default)',
-        muse: 'Muse2API',
-        hint: 'For Muse2API, enter the Muse service URL and access key to use native Muse models.',
+        muse: 'Muse2API direct',
+        museRelay: 'Muse relay (Sub2API / OpenAI compatible)',
+        hint: 'Enter the native Muse2API service URL and access key to use the native Muse API.',
+        relayHint: 'Enter the URL and relay key of a Sub2API / OpenAI-compatible service that supports Muse models to use its video API.',
       },
       title: 'Account Management',
       description: 'Manage AI platform accounts and credentials',

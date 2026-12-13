@@ -338,19 +338,51 @@ describe('EditAccountModal', () => {
 
   afterEach(() => vi.useRealTimers())
 
-  it('preserves the Muse provider when saving and removes it when explicitly switching to Grok', async () => {
+  it.each(['muse', 'muse-relay'])('preserves the saved %s provider through reopening and explicit provider changes', async (provider) => {
     const account = buildAccount()
     account.platform = 'grok'
-    account.credentials = { api_key: 'test-muse-key', base_url: 'https://muse.example/v1', media_provider: 'muse', model_mapping: { 'muse-video': 'muse-video' } }
+    account.credentials = { api_key: 'test-muse-key', base_url: 'https://muse.example/v1', media_provider: provider, model_mapping: { 'muse-video': 'muse-video' } }
     updateAccountMock.mockReset().mockResolvedValue(account)
     checkMixedChannelRiskMock.mockReset().mockResolvedValue({ has_risk: false })
     const wrapper = mountModal(account)
-    expect((wrapper.get('[data-testid="media-provider"]').element as HTMLSelectElement).value).toBe('muse')
+    expect((wrapper.get('[data-testid="media-provider"]').element as HTMLSelectElement).value).toBe(provider)
     await wrapper.get('form#edit-account-form').trigger('submit.prevent')
-    expect(updateAccountMock.mock.calls[0]?.[1]?.credentials).toMatchObject({ media_provider: 'muse', model_mapping: { 'muse-video': 'muse-video' } })
+    await flushPromises()
+    const savedCredentials = updateAccountMock.mock.calls[0]?.[1]?.credentials
+    expect(savedCredentials).toMatchObject({ media_provider: provider, model_mapping: { 'muse-video': 'muse-video' } })
+
+    await wrapper.setProps({ show: false })
+    await wrapper.setProps({ show: true, account: { ...account, credentials: savedCredentials } })
+    expect((wrapper.get('[data-testid="media-provider"]').element as HTMLSelectElement).value).toBe(provider)
+    const otherMuseProvider = provider === 'muse' ? 'muse-relay' : 'muse'
+    await wrapper.get('[data-testid="media-provider"]').setValue(otherMuseProvider)
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(updateAccountMock.mock.calls[1]?.[1]?.credentials).toMatchObject({
+      media_provider: otherMuseProvider,
+      base_url: 'https://muse.example/v1',
+      model_mapping: { 'muse-video': 'muse-video' }
+    })
+
     await wrapper.get('[data-testid="media-provider"]').setValue('grok')
     await wrapper.get('form#edit-account-form').trigger('submit.prevent')
-    expect(updateAccountMock.mock.calls[1]?.[1]?.credentials).not.toHaveProperty('media_provider')
+    await flushPromises()
+    expect(updateAccountMock.mock.calls[2]?.[1]?.credentials).not.toHaveProperty('media_provider')
+    wrapper.unmount()
+  })
+
+  it.each(['muse', 'muse-relay'])('requires an explicit service URL when editing a %s account', async (provider) => {
+    const account = buildAccount()
+    account.platform = 'grok'
+    account.credentials = { api_key: 'test-muse-key', base_url: 'https://muse.example/v1', media_provider: provider }
+    updateAccountMock.mockReset().mockResolvedValue(account)
+    checkMixedChannelRiskMock.mockReset().mockResolvedValue({ has_risk: false })
+    const wrapper = mountModal(account)
+    await wrapper.get('input[placeholder="https://media.example/v1"]').setValue('')
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(updateAccountMock).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 

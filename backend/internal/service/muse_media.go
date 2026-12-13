@@ -35,7 +35,7 @@ func museValidationError(message string) error {
 // IsMuseMediaAccount is explicit: a custom Grok base URL alone never enables Muse semantics.
 func IsMuseMediaAccount(account *Account) bool {
 	return account != nil && account.IsGrok() && account.Type == AccountTypeAPIKey &&
-		account.Credentials["media_provider"] == "muse"
+		(account.Credentials["media_provider"] == "muse" || account.Credentials["media_provider"] == "muse-relay")
 }
 
 func WithMuseVideoPendingBilling(ctx context.Context, pending *GrokVideoPendingBilling) context.Context {
@@ -338,6 +338,32 @@ func museVideoContentURL(base *url.URL, raw string) (string, error) {
 	return base.ResolveReference(&url.URL{Path: "/v1/media/" + filename}).String(), nil
 }
 
+// Relay content stays on the configured origin and the current task's protected path.
+func museRelayVideoContentURL(base *url.URL, raw, taskID string) (string, error) {
+	path := "/v1/videos/" + taskID + "/content"
+	if !museTaskIDPattern.MatchString(taskID) {
+		return "", museValidationError("returned an invalid video task ID")
+	}
+	if raw == "" {
+		return base.ResolveReference(&url.URL{Path: path}).String(), nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawPath != "" || strings.ContainsAny(raw, "%\\#") {
+		return "", museValidationError("relay returned an unsupported video content URL")
+	}
+	if u.IsAbs() {
+		if !strings.EqualFold(u.Scheme, base.Scheme) || !strings.EqualFold(u.Host, base.Host) {
+			return "", museValidationError("relay video content URL must match the configured origin")
+		}
+	} else if u.Host != "" {
+		return "", museValidationError("relay video content URL must match the configured origin")
+	}
+	if u.Path != path {
+		return "", museValidationError("relay video content URL must identify the current task")
+	}
+	return base.ResolveReference(&url.URL{Path: path}).String(), nil
+}
+
 func museMediaError(c *gin.Context, status int, code, message string) error {
 	c.JSON(status, gin.H{"error": gin.H{"type": code, "code": code, "message": message}})
 	return errors.New(message)
@@ -356,6 +382,7 @@ func (s *OpenAIGatewayService) forwardMuseVideo(ctx context.Context, c *gin.Cont
 	if err != nil {
 		return nil, err
 	}
+	relay := account.Credentials["media_provider"] == "muse-relay"
 	token, _, err := s.getRequestCredential(ctx, c, account)
 	if err != nil {
 		return nil, err
@@ -393,7 +420,7 @@ func (s *OpenAIGatewayService) forwardMuseVideo(ctx context.Context, c *gin.Cont
 		if method == http.MethodPost {
 			req.Header.Set("Content-Type", "application/json")
 		}
-		if endpoint == GrokMediaEndpointVideoContent && strings.HasPrefix(path, "/v1/media/") {
+		if endpoint == GrokMediaEndpointVideoContent && (strings.HasPrefix(path, "/v1/media/") || path == "/v1/videos/"+requestID+"/content") {
 			req.Header.Set("Accept", "*/*")
 			if rangeHeader := c.GetHeader("Range"); rangeHeader != "" {
 				req.Header.Set("Range", rangeHeader)
@@ -414,7 +441,7 @@ func (s *OpenAIGatewayService) forwardMuseVideo(ctx context.Context, c *gin.Cont
 		}
 		return ReadUpstreamResponseBody(resp.Body, s.cfg, c, openAITooLargeError)
 	}
-	if endpoint.RequiresRequestBody() {
+	if endpoint.RequiresRequestBody() && !relay {
 		ready, err := request(http.MethodGet, "/readyz", nil)
 		if err != nil {
 			return nil, museMediaError(c, http.StatusServiceUnavailable, "muse_unavailable", "Muse readiness check failed")
@@ -422,6 +449,10 @@ func (s *OpenAIGatewayService) forwardMuseVideo(ctx context.Context, c *gin.Cont
 		readyBody, err := readJSON(ready)
 		if err != nil {
 			return nil, err
+		}
+		readiness := gjson.ParseBytes(readyBody)
+		if !gjson.ValidBytes(readyBody) || !readiness.IsObject() || readiness.Get("status").Type != gjson.String || readiness.Get("accounts").Type != gjson.Number {
+			return nil, museMediaError(c, http.StatusBadGateway, "muse_readiness_invalid", "Muse readiness did not return the native Muse2API JSON response; select the Muse relay provider when using a Sub2API relay")
 		}
 		if gjson.GetBytes(readyBody, "status").String() != "ready" || gjson.GetBytes(readyBody, "accounts").Int() <= 0 {
 			return nil, museMediaError(c, http.StatusServiceUnavailable, "muse_no_account", "Muse has no enabled account; import a Muse account before generating videos")
@@ -440,7 +471,13 @@ func (s *OpenAIGatewayService) forwardMuseVideo(ctx context.Context, c *gin.Cont
 	if err != nil {
 		return nil, err
 	}
+	if !gjson.ValidBytes(respBody) || !gjson.ParseBytes(respBody).IsObject() {
+		return nil, museMediaError(c, http.StatusBadGateway, "muse_invalid_response", "Muse returned an invalid video task response")
+	}
 	id := firstNonEmpty(gjson.GetBytes(respBody, "id").String(), gjson.GetBytes(respBody, "task_id").String())
+	if relay && id == "" {
+		id = gjson.GetBytes(respBody, "request_id").String()
+	}
 	if !museTaskIDPattern.MatchString(id) || (requestID != "" && id != requestID) {
 		return nil, museMediaError(c, http.StatusBadGateway, "muse_invalid_response", "Muse returned an invalid video task ID")
 	}
@@ -448,20 +485,29 @@ func (s *OpenAIGatewayService) forwardMuseVideo(ctx context.Context, c *gin.Cont
 		return nil, museMediaError(c, http.StatusBadGateway, "muse_invalid_response", "Muse returned a non-video task")
 	}
 	state := ""
-	switch gjson.GetBytes(respBody, "status").String() {
+	switch strings.ToLower(gjson.GetBytes(respBody, "status").String()) {
 	case "queued", "pending", "processing", "in_progress":
 		state = "pending"
 	case "completed", "succeeded", "success", "done":
 		state = "done"
-	case "failed", "error", "cancelled", "canceled":
+	case "failed", "error", "cancelled", "canceled", "expired":
 		state = "failed"
+	case "":
+		if !relay || !endpoint.RequiresRequestBody() || gjson.GetBytes(respBody, "status").Exists() {
+			return nil, museMediaError(c, http.StatusBadGateway, "muse_invalid_response", "Muse returned an unknown video task status")
+		}
+		state = "pending"
 	default:
 		return nil, museMediaError(c, http.StatusBadGateway, "muse_invalid_response", "Muse returned an unknown video task status")
 	}
 	contentURL := ""
 	if state == "done" {
 		rawURL := firstNonEmpty(gjson.GetBytes(respBody, "video.url").String(), gjson.GetBytes(respBody, "url").String(), gjson.GetBytes(respBody, "result.url").String())
-		contentURL, err = museVideoContentURL(base, rawURL)
+		if relay {
+			contentURL, err = museRelayVideoContentURL(base, rawURL, id)
+		} else {
+			contentURL, err = museVideoContentURL(base, rawURL)
+		}
 		if err != nil {
 			return nil, museMediaError(c, http.StatusBadGateway, "muse_invalid_response", err.Error())
 		}
