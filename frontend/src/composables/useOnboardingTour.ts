@@ -550,6 +550,8 @@ export function useOnboardingTour(options: OnboardingOptions) {
 
     if (!options.autoStart || hasSeen()) return
     autoStartTimer = setTimeout(() => {
+      // 等待期间可能切换页面或收到管理员声明，避免引导遮住必填弹窗。
+      if (!options.autoStart || onboardingStore.isDriverActive()) return
       void startTour()
     }, TIMING.AUTO_START_DELAY_MS)
   })
