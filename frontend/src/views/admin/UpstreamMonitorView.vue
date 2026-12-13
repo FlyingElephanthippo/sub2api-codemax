@@ -108,11 +108,13 @@ import Pagination from '@/components/common/Pagination.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { useAutoRefresh } from '@/composables/useAutoRefresh'
 import { useAdminComplianceStore } from '@/stores/adminCompliance'
+import { useAuthStore } from '@/stores/auth'
 import { platformDisplayName } from '@/constants/platformCatalog'
 import { extractApiErrorCode } from '@/utils/apiError'
 import UpstreamQuotaCell from './UpstreamQuotaCell.vue'
 
 const { t, locale } = useI18n()
+const auth = useAuthStore()
 const compliance = useAdminComplianceStore()
 const windows: UpstreamWindow[] = ['1h', '6h', '24h', '7d']
 const selectedWindow = ref<UpstreamWindow>('24h')
@@ -194,7 +196,7 @@ function selectWindow(period: UpstreamWindow) {
 }
 
 async function load() {
-  if (compliance.shouldShow) return
+  if (!auth.isAdmin || compliance.shouldShow) return
   activeRequest?.abort()
   const controller = new AbortController()
   activeRequest = controller
