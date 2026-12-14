@@ -516,6 +516,11 @@ func TestBuildCodexModelsManifestUsesFullReasoningChoicesForUnknownGPTModels(t *
 		require.Equal(t, "medium", model["default_reasoning_level"])
 		require.Equal(t, []string{"low", "medium", "high", "xhigh", "max", "ultra"}, effortsFromManifestModel(t, model))
 		require.Equal(t, wantLevels, configuredCodexReasoningLevelsFromManifest(t, model))
+		if index < 5 {
+			require.Equal(t, []any{"text", "image"}, model["input_modalities"])
+		} else {
+			require.Equal(t, []any{"text"}, model["input_modalities"])
+		}
 	}
 }
 
@@ -2388,6 +2393,18 @@ func TestCompleteAPIKeyCodexModelsManifestForClientUsesKnownGPTImageFallback(t *
 	require.Equal(t, []any{"text", "image"}, bySlug["gpt-5.6-sol"]["input_modalities"])
 	require.Equal(t, []any{"text"}, bySlug["company-coding-model"]["input_modalities"])
 	require.Equal(t, []any{"text"}, bySlug["gpt-4o"]["input_modalities"])
+}
+
+func TestCompleteAPIKeyCodexModelsManifestForClientUsesGPTReserveImageFallback(t *testing.T) {
+	t.Parallel()
+
+	manifest := &OpenAIModelsResponse{Body: []byte(`{"models":[{"slug":"gpt-reserve"}]}`)}
+	account := newCodexModelsAPIKeyTestAccount("https://openai-compatible.example.test/v1")
+
+	require.NoError(t, (&OpenAIGatewayService{}).CompleteAPIKeyCodexModelsManifestForClient(manifest, account))
+	models := decodeCodexManifestModels(t, manifest.Body)
+	require.Len(t, models, 1)
+	require.Equal(t, []any{"text", "image"}, models[0]["input_modalities"])
 }
 
 // Scenario: 标准 /models 型号列表优先使用已同步账号能力，再使用本地 descriptor 兜底。

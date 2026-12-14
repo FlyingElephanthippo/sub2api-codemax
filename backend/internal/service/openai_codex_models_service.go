@@ -472,6 +472,9 @@ func newConfiguredCodexModelDescriptor(modelID string) configuredCodexModelDescr
 	if unknownCatalogModel {
 		descriptor.SupportedReasoningLevels = configuredCodexUnknownGPTReasoningLevels()
 	}
+	if isCodexFallbackImageInputModel(modelID) {
+		descriptor.InputModalities = []string{"text", "image"}
+	}
 
 	// K3.1 Pro requires thinking; the generic "none" default is rejected upstream.
 	// Source: https://www.kimi.com/code/docs/kimi-code/models.html
@@ -826,6 +829,19 @@ func isOpenAICodexImageInputModel(modelID string) bool {
 		strings.HasPrefix(normalized, "gpt-4.5") ||
 		strings.HasPrefix(normalized, "gpt-4-turbo") ||
 		strings.HasPrefix(normalized, "gpt-4-vision")
+}
+
+// isCodexFallbackImageInputModel covers catalog entries whose bundled
+// descriptors deliberately provide capability metadata even when no upstream
+// model manifest is available. Keep this list explicit so arbitrary custom
+// models remain text-only until their provider declares image support.
+func isCodexFallbackImageInputModel(modelID string) bool {
+	switch canonicalizeOpenAIModelAliasSpelling(modelID) {
+	case "gpt-reserve":
+		return true
+	default:
+		return false
+	}
 }
 
 func isOfficialOpenAICodexCatalogModel(modelID string) bool {
